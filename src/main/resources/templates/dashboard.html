@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${biz.label() + ' 현황'})}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('현황')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <p class="sub" th:text="${biz.desc()} + ' — 오늘 기준으로 챙겨야 할 항목입니다.'"></p>
+
+      <!-- 업무별 요약 -->
+      <div class="cards">
+        <th:block th:each="c : ${cards}">
+          <a class="card c-blue" th:href="${c.url()}">
+            <div class="card-t" th:text="${c.label()} + ' 진행중'">진행중</div>
+            <div class="card-n" th:text="${c.active()}">0</div>
+            <div class="card-s" th:text="'전체 ' + ${c.total()} + '건 중 · ' + ${c.desc()}"></div>
+          </a>
+          <a class="card c-red" th:href="${c.url() + '/deals?status=전체'}">
+            <div class="card-t" th:text="${c.label()} + ' 기한 경과'">기한 경과</div>
+            <div class="card-n" th:text="${c.late()}">0</div>
+            <div class="card-s" th:text="'임박 ' + ${c.soon()} + '건'"></div>
+          </a>
+          <a class="card c-green" th:href="${c.url() + '/deals?view=comm&amp;status=전체'}">
+            <div class="card-t" th:text="${c.label()} + ' ' + ${c.moneyLabel()}">미수</div>
+            <div class="card-n" th:text="${c.money()}">0</div>
+            <div class="card-s">청구 후 입금 대기</div>
+          </a>
+        </th:block>
+      </div>
+
+      <div class="grid2">
+        <section class="panel">
+          <h2>기한 알림</h2>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr>
+                <th th:if="${showBiz}">업무</th>
+                <th>구분</th><th>D-Day</th><th>기준일</th><th>항목</th><th>안건</th><th>고객사</th><th>내용</th>
+              </tr></thead>
+              <tbody>
+                <tr th:each="a : ${alerts}" th:classappend="${a.tag()}" class="rowlink"
+                    th:attr="data-href='/' + ${a.biz().name().toLowerCase()} + '/deals/' + ${a.dealId()}">
+                  <td th:if="${showBiz}"><span class="bizchip" th:classappend="${a.biz().name().toLowerCase()}" th:text="${a.bizLabel()}"></span></td>
+                  <td><span class="lv" th:classappend="${a.tag()}" th:text="${a.level()}"></span></td>
+                  <td class="mono" th:text="${a.ddayText()}"></td>
+                  <td class="mono" th:text="${a.dateText()}"></td>
+                  <td th:text="${a.item()}"></td>
+                  <td class="mono" th:text="${a.docNo()}"></td>
+                  <td th:text="${a.customer()}"></td>
+                  <td class="muted" th:text="${a.detail()}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(alerts)}"><td colspan="8" class="muted center">임박하거나 지난 기한이 없습니다.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>고객사별 진행 현황</h2>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr>
+                <th th:if="${showBiz}">업무</th>
+                <th>고객사</th><th class="c">진행중</th><th class="c">지연</th><th class="c">임박</th><th class="r">금액 합계</th>
+              </tr></thead>
+              <tbody>
+                <tr th:each="c : ${byCustomer}" th:classappend="${c.tag()}">
+                  <td th:if="${showBiz}" class="muted" th:text="${c.biz()}"></td>
+                  <td th:text="${c.name()}"></td>
+                  <td class="c num" th:text="${c.cnt()}"></td>
+                  <td class="c num" th:text="${c.late() > 0} ? ${c.late()} : ''"></td>
+                  <td class="c num" th:text="${c.soon() > 0} ? ${c.soon()} : ''"></td>
+                  <td class="r num" th:text="${c.amount()}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(byCustomer)}"><td colspan="6" class="muted center">진행중 안건이 없습니다.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

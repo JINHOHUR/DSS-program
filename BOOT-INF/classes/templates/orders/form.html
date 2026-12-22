@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('국내 발주')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${order == null} ? '국내 발주 등록' : '국내 발주 수정')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <form method="post" th:action="${order == null} ? '/dm/orders' : '/dm/orders/' + ${order.id}" th:object="${form}" id="orderForm">
+        <div class="panel">
+          <h3 class="sec">발주 정보</h3>
+          <div class="fields">
+            <div class="row"><label>DSS 발주서 번호</label>
+              <input class="inp" th:field="*{orderNo}" placeholder="DSS 2026 PO-0918 (발주서 없이 산 것은 비워 두세요)">
+              <span class="hint">발주서 없는 구매(쿠팡·택배 등)는 비워 둡니다</span></div>
+            <div class="row"><label>발주일</label>
+              <input class="inp" type="date" th:field="*{orderDate}"><span></span></div>
+            <div class="row"><label>구분</label>
+              <div class="seg">
+                <label class="seg-i" th:each="k : ${categories}">
+                  <input type="radio" th:field="*{category}" th:value="${k.key()}">
+                  <b th:text="${k.key()}"></b> <span th:text="${k.label()}"></span>
+                </label>
+              </div><span></span></div>
+            <div class="row"><label>제작사 · 구매처 (공급자)</label>
+              <input class="inp" th:field="*{vendorName}" list="vendorList" placeholder="㈜용진일렉콤">
+              <span class="hint">한 번 쓴 이름은 목록에 뜨고, 고르면 지난번 연락처를 채웁니다</span></div>
+            <div class="row"><label>공급자 연락처</label>
+              <div class="inline">
+                <input class="inp" th:field="*{vendorTel}" placeholder="Tel 032-656-9030" style="flex:1">
+                <input class="inp" th:field="*{vendorFax}" placeholder="Fax 032-656-9026" style="flex:1">
+              </div><span></span></div>
+            <div class="row"><label>발주자</label>
+              <input class="inp" th:field="*{orderer}"><span></span></div>
+            <div class="row"><label>희망 납기일</label>
+              <input class="inp" type="date" th:field="*{needDate}"><span class="hint">도착 전에 이 날짜가 지나면 목록에 빨갛게 표시됩니다</span></div>
+            <div class="row"><label>DSS 도착일</label>
+              <input class="inp" type="date" th:field="*{arrivalDate}"><span></span></div>
+          </div>
+          <datalist id="vendorList"><option th:each="v : ${vendors}" th:value="${v}"></option></datalist>
+
+          <h3 class="sec">제품명 · 제품번호 <span class="muted small">— 금액은 VAT 별도. 금액을 비워 두면 수량 × 단가로 계산합니다</span></h3>
+          <div class="tbl-wrap">
+            <table class="tbl small ship-tbl">
+              <thead><tr>
+                <th class="c" style="width:34px">No</th><th>제품명 · 제품번호</th><th style="width:150px">규격</th><th class="c" style="width:80px">수량</th>
+                <th class="c" style="width:70px">단위</th><th class="r" style="width:130px">단가</th>
+                <th class="r" style="width:150px">금액 (VAT별도)</th><th style="width:30px"></th>
+              </tr></thead>
+              <tbody id="itemRows">
+                <tr th:each="it, s : *{items}">
+                  <td class="c ship-no" th:text="${s.count}"></td>
+                  <td><input class="inp" th:field="*{items[__${s.index}__].product}" placeholder="5-1340 / O-ring"></td>
+                  <td><input class="inp" th:field="*{items[__${s.index}__].spec}" placeholder="사양서 참조"></td>
+                  <td><input class="inp qty num" th:field="*{items[__${s.index}__].qtyNum}"></td>
+                  <td><input class="inp" th:field="*{items[__${s.index}__].qtyUnit}" placeholder="ea"></td>
+                  <td><input class="inp price num r" th:field="*{items[__${s.index}__].unitPrice}"></td>
+                  <td><input class="inp amt num r" th:field="*{items[__${s.index}__].amount}"></td>
+                  <td class="c"><button type="button" class="row-del" title="줄 빼기">×</button></td>
+                </tr>
+              </tbody>
+              <tfoot><tr>
+                <td colspan="2"><button type="button" class="btn small" id="btnAddItem">＋ 줄 추가</button></td>
+                <td colspan="4" class="r"><b>총금액 (VAT 별도)</b></td>
+                <td class="r num"><b id="itemTotal">0</b></td><td></td>
+              </tr></tfoot>
+            </table>
+          </div>
+
+          <h3 class="sec">발주서 양식 <span class="muted small">— 회사 발주서(.xls)에 들어가는 칸</span></h3>
+          <div class="fields">
+            <div class="row"><label>품명 (요약)</label>
+              <input class="inp" th:field="*{title}" placeholder="RFG Input cable 10m 1ea">
+              <span class="hint">비워 두면 첫 품목 (+ 외 n건). 파일 이름에도 쓰입니다</span></div>
+            <div class="row"><label>배송방법</label><input class="inp" th:field="*{shipMethod}" placeholder="택배 · 직접 수령 · 화물"><span></span></div>
+            <div class="row"><label>결재조건</label><input class="inp" th:field="*{payTerms}" placeholder="현금결제(협의 조건)"><span></span></div>
+            <div class="row"><label>특이사항</label><input class="inp" th:field="*{specialNote}"><span></span></div>
+            <div class="row"><label>상세 사양</label>
+              <textarea class="inp" rows="4" th:field="*{specNote}" placeholder="Length : 10 m    도면: KR16840YA427&#10;4 Core(Ground : 녹색)&#10;Electric shield 포함"></textarea>
+              <span class="hint">한 줄에 하나씩. 발주서 품목표 아래에 "- " 줄로 들어갑니다</span></div>
+            <div class="row"><label>저장된 발주서</label>
+              <div>
+                <a th:if="${order != null and order.poPath != null}" th:href="'/dm/orders/' + ${order.id} + '/po-file'"
+                   th:text="'📄 ' + ${order.poName()}" th:title="${order.poPath}"></a>
+                <div class="muted small" th:if="${order != null and order.poPath != null}" th:text="${order.poPath}"></div>
+                <span class="muted small" th:if="${order == null or order.poPath == null}">아직 저장하지 않았습니다.</span>
+              </div>
+              <span class="hint">저장 위치: <span th:text="${poFolder}"></span> \ (발주서 이름) 폴더<br>
+                <b>새 발주를 등록하면</b> 이 폴더 안에 발주서 이름으로 폴더를 만들고 .xls 를 자동으로 저장합니다</span></div>
+          </div>
+          <h3 class="sec">비고 · 정산</h3>
+          <div class="fields">
+            <div class="row"><label>비고</label>
+              <textarea class="inp" rows="3" th:field="*{note}" placeholder="분할 입고 · L/T · VAT 포함 여부 등"></textarea><span></span></div>
+            <div class="row"><label>세금계산서 발행일</label>
+              <input class="inp" type="date" th:field="*{taxDate}"><span></span></div>
+            <div class="row"><label>송금일</label>
+              <input class="inp" type="date" th:field="*{remitDate}"><span></span></div>
+          </div>
+
+          <h3 class="sec">관련 고객 건 <span class="muted small">— 고객사 납품용 발주일 때만</span></h3>
+          <div class="fields">
+            <div class="row"><label>고객사</label><input class="inp" th:field="*{customerName}" placeholder="ICD · JUSUNG · 원익 …"><span></span></div>
+            <div class="row"><label>DSS 견적서</label><input class="inp" th:field="*{quoteNo}" placeholder="DSS2026-008"><span></span></div>
+            <div class="row"><label>설비사 PO</label><input class="inp" th:field="*{customerPo}"><span></span></div>
+            <div class="row"><label>관련 안건 관리번호</label><input class="inp" th:field="*{dealNo}" placeholder="DM-2026-0001"><span></span></div>
+          </div>
+
+          <div class="nav-row">
+            <button class="btn primary" type="submit">저장</button>
+            <button class="btn" type="submit" name="after" value="download">저장 + 발주서 내려받기 (.xls)</button>
+            <button class="btn success" type="submit" name="after" value="archive">저장 + 폴더에 발주서 다시 저장</button>
+            <a class="btn" href="/dm/orders">목록</a>
+            <span class="spacer"></span>
+          </div>
+        </div>
+      </form>
+      <form th:if="${order != null}" method="post" th:action="'/dm/orders/' + ${order.id} + '/delete'"
+            data-confirm="이 발주를 삭제할까요?">
+        <button class="btn danger" type="submit">삭제</button>
+        <span class="muted small" th:text="'등록 ' + ${order.createdBy} + ' · 수정 ' + ${order.updatedBy} + ' ' + ${#temporals.format(order.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+      </form>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+(function () {
+  var rows = document.getElementById('itemRows');
+  function num(v) { v = (v || '').replace(/,/g, '').trim(); return v === '' || isNaN(v) ? null : parseFloat(v); }
+  function fmt(n) { return Math.round(n).toLocaleString('ko-KR'); }
+  // 금액 칸을 사람이 직접 고치지 않았으면 수량 × 단가로 채운다
+  function recalc() {
+    var t = 0;
+    Array.prototype.forEach.call(rows.children, function (tr) {
+      var q = num(tr.querySelector('.qty').value), p = num(tr.querySelector('.price').value), a = tr.querySelector('.amt');
+      if (a.dataset.manual !== '1' && q !== null && p !== null) a.value = fmt(q * p);
+      var v = num(a.value); if (v !== null) t += v;
+    });
+    document.getElementById('itemTotal').textContent = fmt(t);
+  }
+  function renumber() {
+    Array.prototype.forEach.call(rows.children, function (tr, n) {
+      tr.querySelectorAll('input').forEach(function (el) {
+        el.name = el.name.replace(/items\[\d+\]/, 'items[' + n + ']');
+        if (el.id) el.id = el.id.replace(/items\d+/, 'items' + n);
+      });
+      tr.querySelector('.ship-no').textContent = n + 1;
+    });
+  }
+  rows.querySelectorAll('.amt').forEach(function (a) {
+    var tr = a.closest('tr');
+    // 저장된 금액이 수량 × 단가와 다르면 직접 넣은 값으로 본다
+    var q = num(tr.querySelector('.qty').value), p = num(tr.querySelector('.price').value), v = num(a.value);
+    if (v !== null && !(q !== null && p !== null && Math.round(q * p) === Math.round(v))) a.dataset.manual = '1';
+  });
+  rows.addEventListener('input', function (e) {
+    if (e.target.classList.contains('amt')) e.target.dataset.manual = e.target.value.trim() ? '1' : '';
+    recalc();
+  });
+  rows.addEventListener('click', function (e) {
+    var b = e.target.closest('.row-del'); if (!b) return;
+    var tr = b.closest('tr');
+    if (rows.children.length > 1) tr.remove();
+    else tr.querySelectorAll('input').forEach(function (el) { el.value = ''; el.dataset.manual = ''; });
+    renumber(); recalc();
+  });
+  document.getElementById('btnAddItem').addEventListener('click', function () {
+    var tr = rows.lastElementChild.cloneNode(true);
+    tr.querySelectorAll('input').forEach(function (el) { el.value = ''; el.dataset.manual = ''; });
+    rows.appendChild(tr); renumber();
+    tr.querySelector('input').focus();
+  });
+  recalc();
+
+  // [저장 + 발주서 내려받기] 뒤에 돌아오면 파일을 받는다
+  var form = document.getElementById('orderForm');
+  var m = form.getAttribute('action').match(/\/dm\/orders\/(\d+)$/);
+  if (m && /[?&]dl=1/.test(location.search)) {
+    history.replaceState(null, '', location.pathname);
+    location.href = '/dm/orders/' + m[1] + '/po.xls';
+  }
+
+  // 공급자를 고르면 지난 발주의 연락처 · 결재조건을 빈 칸에만 채운다
+  var vendor = document.getElementById('vendorName');
+  function fillIfEmpty(id, v) { var el = document.getElementById(id); if (el && v && !el.value.trim()) el.value = v; }
+  vendor.addEventListener('change', function () {
+    if (!vendor.value.trim()) return;
+    fetch('/dm/orders/vendor-info?name=' + encodeURIComponent(vendor.value.trim()))
+      .then(function (r) { return r.json(); })
+      .then(function (d) { fillIfEmpty('vendorTel', d.tel); fillIfEmpty('vendorFax', d.fax); fillIfEmpty('payTerms', d.payTerms); });
+  });
+})();
+</script>
+</body>
+</html>

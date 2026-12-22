@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('시스템 접근 / 역할')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('시스템 접근 / 역할')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/admins" class="muted small">← 사용자 관리</a>
+
+      <div class="viewbar">
+        <b th:text="${a.display()}">사용자</b>
+        <span class="lv" th:classappend="${a.isActive()} ? 'ok' : 'late'" th:text="${a.statusText()}">사용 중</span>
+        <span class="lv" th:classappend="${a.isAdminOk()} ? 'on' : ''" th:text="${a.roleText()}">일반</span>
+        <span class="spacer"></span>
+        <span class="muted small" th:if="${a.updatedBy != null}"
+              th:text="'마지막 수정 ' + ${a.updatedBy} + ' ' + ${#temporals.format(a.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+      </div>
+
+      <div class="flash err" th:unless="${canManage}">
+        <b>바꿀 수 있는 역할이 아닙니다</b> — 보기만 됩니다. [결재 권한] 화면의 관리자에게 부탁하세요.
+      </div>
+
+      <form method="post" th:action="'/admins/' + ${a.id}" class="panel formpanel">
+        <h3 class="sec">사용자</h3>
+        <div class="fields">
+          <div class="row"><label>로그인 ID</label>
+            <input class="inp mono" name="userId" th:value="${a.userId}" required th:disabled="${!canManage}">
+            <span class="hint">화면 왼쪽 아래에 보이는 아이디와 같아야 합니다</span></div>
+          <div class="row"><label>이름</label>
+            <input class="inp" name="name" th:value="${a.name}" th:disabled="${!canManage}"><span></span></div>
+          <div class="row"><label>직책</label>
+            <input class="inp" name="roleName" th:value="${a.roleName}" list="roleList" th:disabled="${!canManage}">
+            <span class="hint">결재 화면의 <b>지정자 칸</b>에 보입니다</span></div>
+        </div>
+
+        <h3 class="sec">시스템 접근</h3>
+        <div class="fields">
+          <div class="row"><label>접근</label>
+            <div class="seg">
+              <label class="seg-i"><input type="radio" name="activeOk" value="on"
+                     th:checked="${a.isActive()}" th:disabled="${!canManage}"> 사용 중</label>
+              <label class="seg-i"><input type="radio" name="activeOk" value=""
+                     th:checked="${!a.isActive()}" th:disabled="${!canManage}"> 정지</label>
+            </div>
+            <span class="hint"><b>정지</b> 하면 아래 권한이 모두 멈춥니다 (보기만 됩니다).
+              사람을 뺄 때는 정지한 뒤 아래 <b>[삭제]</b> 를 누르세요</span></div>
+          <div class="row"><label>역할</label>
+            <label class="inline"><input type="checkbox" name="adminOk" th:checked="${a.isAdminOk()}"
+                   th:disabled="${!canManage}"> <b>관리자</b> — 이 화면에서 다른 사람의 권한을 바꿀 수 있습니다</label>
+            <span class="hint">관리자가 한 명도 없으면 누구나 바꿀 수 있습니다. 마지막 관리자는 해제할 수 없습니다</span></div>
+        </div>
+
+        <h3 class="sec">항목별 권한</h3>
+        <div class="fields">
+          <div class="row"><label>발주서 결재</label>
+            <label class="inline"><input type="checkbox" name="orderOk" th:checked="${a.isOrderOk()}"
+                   th:disabled="${!canManage}"> 국내 발주 화면에서 <b>[결재 승인]</b> 을 누를 수 있습니다</label>
+            <span class="hint">승인하면 프로그램에 결재한 사람 · 날짜가 남습니다 (엑셀에는 결재칸 없음)</span></div>
+          <div class="row"><label>견적서 결재</label>
+            <label class="inline"><input type="checkbox" name="quoteOk" th:checked="${a.isQuoteOk()}"
+                   th:disabled="${!canManage}"> 케이블 견적서 화면에서 <b>[결재 승인]</b> 을 누를 수 있습니다</label>
+            <span class="hint">견적서 목록의 「결재」 칸에 완료 · 대기로 보입니다</span></div>
+          <div class="row"><label>CS 재고 수정</label>
+            <label class="inline"><input type="checkbox" name="stockOk" th:checked="${a.isStockOk()}"
+                   th:disabled="${!canManage}"> 품목 · 입출고 등록 · 수정 · 삭제, 엑셀 일괄 등록</label>
+            <span class="hint">권한이 없으면 <b>보기(뷰어)</b> 만 됩니다</span></div>
+          <div class="row"><label>인수품 회수 확인</label>
+            <label class="inline"><input type="checkbox" name="loanOk" th:checked="${a.isLoanOk()}"
+                   th:disabled="${!canManage}"> 인수품 대여 화면에서 <b>[회수 완료]</b> · 되돌리기</label>
+            <span class="hint">권한이 없으면 단추가 보이지 않고 상세 화면의 [회수했습니다] 칸도 잠깁니다</span></div>
+          <div class="row"><label>비고</label>
+            <input class="inp wide" name="note" th:value="${a.note}" th:disabled="${!canManage}"><span></span></div>
+        </div>
+
+        <h3 class="sec">받을 알림 <span class="muted small">— 켜져 있는 알림만 받습니다</span></h3>
+        <div class="fields">
+          <div class="row"><label>인수품 회수</label>
+            <label class="inline"><input type="checkbox" name="alLoanOk" th:checked="${a.isAlLoanOk()}"
+                   th:disabled="${!canManage}"> 회수 지연 · 임박을 오른쪽 위 종에</label><span></span></div>
+          <div class="row"><label>발주서 결재 대기</label>
+            <label class="inline"><input type="checkbox" name="alOrderOk" th:checked="${a.isAlOrderOk()}"
+                   th:disabled="${!canManage}"> 결재가 안 된 발주서 건수를 오른쪽 위 종에</label><span></span></div>
+          <div class="row"><label>견적서 결재 대기</label>
+            <label class="inline"><input type="checkbox" name="alQuoteOk" th:checked="${a.isAlQuoteOk()}"
+                   th:disabled="${!canManage}"> 결재가 안 된 견적서 건수를 오른쪽 위 종에</label><span></span></div>
+          <div class="row"><label>외자 기한</label>
+            <label class="inline"><input type="checkbox" name="alFxOk" th:checked="${a.isAlFxOk()}"
+                   th:disabled="${!canManage}"> 견적 마감 · L/C · 선적 기한을 오른쪽 위 종에</label>
+            <span class="hint">알림을 아예 끄거나 기준(며칠 전 · 수량)을 바꾸는 것은
+              <a href="/admins">[알림 설정]</a> 에서 전체로 정합니다</span></div>
+        </div>
+
+        <div class="nav-row" th:if="${canManage}">
+          <button class="btn primary" type="submit">💾 저장</button>
+          <a class="btn" href="/admins">사용자 관리</a>
+          <span class="spacer"></span>
+          <button class="btn" type="submit" form="adOn" th:if="${a.isActive() and !a.isAdminOk()}">관리자 지정</button>
+          <button class="btn" type="submit" form="adOff" th:if="${a.isAdminOk()}">관리자 해제</button>
+          <button class="btn danger" type="submit" form="spOn" th:if="${a.isActive()}">정지</button>
+          <button class="btn success" type="submit" form="spOff" th:unless="${a.isActive()}">정지 해제</button>
+          <button class="btn danger" type="submit" form="delUser" th:unless="${a.isActive()}">삭제</button>
+        </div>
+      </form>
+
+      <th:block th:if="${canManage}">
+        <form id="adOn" method="post" th:action="'/admins/' + ${a.id} + '/admin'"></form>
+        <form id="adOff" method="post" th:action="'/admins/' + ${a.id} + '/admin'"
+              th:attr="data-confirm='관리자 역할을 해제할까요? ' + ${a.display()} + ' 은 다른 사람의 권한을 바꿀 수 없게 됩니다.'">
+          <input type="hidden" name="on" value="off"></form>
+        <form id="spOn" method="post" th:action="'/admins/' + ${a.id} + '/suspend'"
+              th:attr="data-confirm='정지할까요? ' + ${a.display()} + ' 의 모든 권한이 멈춥니다 (지우려면 정지한 뒤 [삭제]).'"></form>
+        <form id="spOff" method="post" th:action="'/admins/' + ${a.id} + '/suspend'">
+          <input type="hidden" name="on" value="off"></form>
+        <form id="delUser" method="post" th:action="'/admins/' + ${a.id} + '/delete'"
+              th:attr="data-confirm='이 사용자를 완전히 지울까요? ' + ${a.display()}"></form>
+      </th:block>
+      <datalist id="roleList"><option th:each="r : ${roles}" th:value="${r}"></option></datalist>
+
+      <p class="muted small">
+        정지하면 그 사람의 결재 · 재고 수정 · 회수 확인이 모두 멈춥니다 — 결재 지정자 목록에서도 빠집니다.
+        이미 결재해 둔 기록(누가 언제)은 그대로 남습니다.
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

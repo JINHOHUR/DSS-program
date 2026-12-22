@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('발주서 결재 승인')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('국내 발주 · 발주서 결재 승인')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <!-- 권한 안내 -->
+      <p class="sub strong-note" th:if="${canApproveOrder}">
+        <span class="lv ok">결재 권한 있음</span>
+        <b th:text="${me.display()}">나</b>
+        <span th:if="${apRole != ''}" th:text="'· ' + ${apRole}"></span>
+        — 결재하면 발주서 엑셀의 결재란 <b th:text="'[' + ${apTitle} + ']'">[담당]</b> 칸에 이름과 날짜가 찍힙니다.
+        <span class="muted" th:unless="${apTitleMatched}"
+              th:text="'(직책 ' + (${apRole} == '' ? '미입력' : ${apRole}) + ' 은 결재란에 없어 담당 칸에 들어갑니다 — [결재 권한] 에서 담당 · 대리 · 부장 · 사장 중 하나로 맞추면 그 칸에 찍힙니다)'"></span>
+      </p>
+      <div class="flash err" th:unless="${canApproveOrder}">
+        <b>결재 권한이 없습니다</b> — 발주서 내용과 결재 상태는 볼 수 있지만 승인은 할 수 없습니다.
+        권한은 <a href="/admins">[결재 권한]</a> 화면에서 로그인 ID 로 줍니다.
+      </div>
+
+      <div class="cards stock-cards two">
+        <a class="card c-amber" th:href="@{/dm/orders/approvals(state='대기',year=${year})}">
+          <div class="card-t">결재 대기</div><div class="card-n" th:text="${waiting}">0</div>
+          <div class="card-s">승인 전 발주서</div></a>
+        <a class="card c-green" th:href="@{/dm/orders/approvals(state='완료',year=${year})}">
+          <div class="card-t">결재 완료</div><div class="card-n" th:text="${doneCnt}">0</div>
+          <div class="card-s">승인된 발주서</div></a>
+      </div>
+
+      <form class="toolbar" method="get" action="/dm/orders/approvals">
+        <label>보기
+          <select name="state" class="inp" onchange="this.form.submit()">
+            <option th:each="s : ${states}" th:value="${s}" th:text="${s}" th:selected="${s==state}"></option>
+          </select></label>
+        <label>연도
+          <select name="year" class="inp" onchange="this.form.submit()">
+            <option value="전체" th:selected="${year=='전체' or year==''}">전체</option>
+            <option th:each="y : ${years}" th:value="${y}" th:text="${y} + '년'" th:selected="${#strings.toString(y)==year}"></option>
+          </select></label>
+        <label>검색 <input type="text" name="q" th:value="${q}" placeholder="발주번호·제작사·제품명·발주자…" class="inp w180"></label>
+        <button class="btn" type="submit">조회</button>
+        <span class="spacer"></span>
+        <strong th:text="${#lists.size(lines)} + '건    ' + ${sum} + '원 (VAT 별도)'"></strong>
+      </form>
+
+      <div class="toolbar" th:if="${canApproveOrder}">
+        <button class="btn success" type="submit" form="apBulk"
+                data-confirm="고른 발주서를 결재 승인할까요? 발주서 엑셀의 결재란에 이름과 날짜가 찍힙니다.">✔ 선택 결재 승인</button>
+        <button class="btn" type="submit" form="apBulkOff"
+                data-confirm="고른 발주서의 결재를 취소할까요?">결재 취소</button>
+        <span class="muted small">줄의 체크를 켜고 누르세요 (여러 건 한 번에)</span>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl order-tbl">
+          <thead><tr>
+            <th class="chk" th:if="${canApproveOrder}"><input type="checkbox" id="chkAll" title="전체 선택"></th>
+            <th class="c">결재</th><th>DSS 발주서</th><th class="c">발주일</th><th>제작사</th>
+            <th>제품명 · 제품번호</th><th class="r">총금액 (VAT별도)</th><th class="c">발주자</th>
+            <th class="c">희망 납기일</th><th>결재자 · 일시</th><th class="c"></th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="l : ${lines}" th:with="o=${l.o()}" th:classappend="${o.isApproved()} ? 'ok' : ''">
+              <td class="chk" th:if="${canApproveOrder}">
+                <input type="checkbox" class="sel" name="ids" th:value="${o.id}" th:form="'apBulk'"></td>
+              <td class="c">
+                <span class="lv" th:classappend="${o.isApproved()} ? 'ok' : 'soon'"
+                      th:text="${o.isApproved()} ? '완료' : '대기'"></span></td>
+              <td class="mono"><a th:href="'/dm/orders/' + ${o.id}" th:text="${o.orderNo} ?: '(번호 없음)'"></a>
+                <a class="pdf-link" th:href="'/dm/orders/' + ${o.id} + '/preview'"
+                   title="발주서 엑셀 미리보기" onclick="event.stopPropagation()">👁</a>
+                <a th:if="${o.orderNo != null}" class="pdf-link" th:href="'/dm/orders/' + ${o.id} + '/po.xls'"
+                   title="발주서 엑셀로 내려받기 (.xls)" onclick="event.stopPropagation()">📄</a></td>
+              <td class="c mono" th:text="${o.orderDate}"></td>
+              <td th:text="${o.vendorName}"></td>
+              <td class="items">
+                <div th:each="it : ${o.items}" class="item-line"><span th:text="${it.line()}"></span></div></td>
+              <td class="r num"><b th:text="${o.totalText()}"></b></td>
+              <td class="c" th:text="${o.orderer}"></td>
+              <td class="c mono" th:text="${o.needDate}"></td>
+              <td class="small" th:text="${o.approvedText()}"></td>
+              <td class="c nowrap" th:if="${canApproveOrder}">
+                <button class="btn small success" type="submit" th:form="'ap' + ${o.id}" th:unless="${o.isApproved()}">결재</button>
+                <button class="btn small" type="submit" th:form="'apOff' + ${o.id}" th:if="${o.isApproved()}">취소</button>
+              </td>
+              <td class="c" th:unless="${canApproveOrder}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(lines)}">
+              <td th:attr="colspan=${canApproveOrder} ? 11 : 10" class="muted center">
+                조건에 맞는 발주서가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 결재 폼 (표 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <th:block th:if="${canApproveOrder}">
+        <form id="apBulk" method="post" action="/dm/orders/approvals">
+          <input type="hidden" name="back" th:value="${back}"></form>
+        <form id="apBulkOff" method="post" action="/dm/orders/approvals">
+          <input type="hidden" name="on" value="off"><input type="hidden" name="back" th:value="${back}"></form>
+        <th:block th:each="l : ${lines}" th:with="o=${l.o()}">
+          <form th:id="'ap' + ${o.id}" method="post" th:action="'/dm/orders/' + ${o.id} + '/approve'"
+                th:attr="data-confirm='이 발주서를 결재 승인할까요? — ' + (${o.orderNo} ?: '') + ' ' + ${o.vendorName}">
+            <input type="hidden" name="back" th:value="${back}"></form>
+          <form th:id="'apOff' + ${o.id}" method="post" th:action="'/dm/orders/' + ${o.id} + '/approve'"
+                data-confirm="결재를 취소할까요?">
+            <input type="hidden" name="on" value="off"><input type="hidden" name="back" th:value="${back}"></form>
+        </th:block>
+      </th:block>
+
+      <p class="muted small">
+        결재는 <b>[결재 권한]</b> 에 등록된 사람(발주서 결재 ✔)만 할 수 있습니다 — 권한이 없으면 단추가 보이지 않고, 주소로 직접 보내도 막힙니다.<br>
+        승인하면 발주서 엑셀의 결재란(담당 · 대리 · 부장 · 사장) 중 <b>그 사람의 직책 칸</b>에 이름과 날짜가 찍히고, 도장 자리는 비워 둡니다.
+        결재를 취소하면 표시도 사라집니다.
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+(function () {
+  var all = document.getElementById('chkAll');
+  if (!all) return;
+  all.addEventListener('change', function () {
+    document.querySelectorAll('input.sel').forEach(function (c) { c.checked = all.checked; });
+  });
+  // 결재 취소 버튼도 같은 체크를 쓴다 (체크한 줄을 두 폼 모두에 넣는다)
+  var off = document.getElementById('apBulkOff');
+  if (off) off.addEventListener('submit', function () {
+    document.querySelectorAll('input.sel:checked').forEach(function (c) {
+      var h = document.createElement('input');
+      h.type = 'hidden'; h.name = 'ids'; h.value = c.value;
+      off.appendChild(h);
+    });
+  });
+})();
+</script>
+</body>
+</html>

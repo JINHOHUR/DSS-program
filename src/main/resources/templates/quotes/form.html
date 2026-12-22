@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('케이블 견적서 작성')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${quote == null} ? '케이블 견적서 작성' : '케이블 견적서')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/dm/quotes" class="muted small">← 견적서 목록</a>
+
+      <!-- 양식 — 새로 만들 때 고른다 (이미 만든 건은 그 양식으로 이어서 쓴다) -->
+      <div class="viewbar">
+        <span class="muted">양식</span>
+        <a class="vtab" th:classappend="${!form.isSet()}?'on'" th:href="${quote == null} ? '/dm/quotes/new?form=NORMAL' : '#'"
+           th:attr="onclick=${quote != null} ? 'return false' : null">일반 견적</a>
+        <a class="vtab" th:classappend="${form.isSet()}?'on'" th:href="${quote == null} ? '/dm/quotes/new?form=SET' : '#'"
+           th:attr="onclick=${quote != null} ? 'return false' : null">세트 견적 <span class="muted">(Source + Bias)</span></a>
+        <span class="spacer"></span>
+        <span class="muted small" th:if="${quote != null}" th:text="'이 견적서는 ' + ${quote.formName()} + ' 입니다'"></span>
+        <span class="muted small" th:if="${quote == null}">양식을 고르면 입력 칸이 바뀝니다</span>
+      </div>
+
+      <form method="post" th:action="${quote == null} ? '/dm/quotes' : '/dm/quotes/' + ${quote.id}"
+            th:object="${form}" class="panel formpanel" id="quoteForm">
+        <input type="hidden" th:field="*{formType}">
+        <input type="hidden" th:field="*{fileOff}">
+
+        <h3 class="sec">견적서 머리</h3>
+        <div class="fields">
+          <div class="row"><label>발행번호</label><input class="inp" th:field="*{quoteNo}" required>
+            <span class="hint">DSS 2026-110 · 개정본은 끝에 R1 · R2</span></div>
+          <div class="row"><label>발행일자</label><input class="inp" type="date" th:field="*{issueDate}"><span></span></div>
+          <div class="row"><label>공급처</label><input class="inp wide" th:field="*{customer}" placeholder="㈜아이씨디"><span></span></div>
+          <div class="row"><label>품명</label><input class="inp wide" th:field="*{title}"
+                 placeholder="부속케이블 30kW(Source)+20kW(Bias) 3세트"><span class="hint">견적서 머리의 품명 · 폴더 이름에 들어갑니다</span></div>
+          <div class="row"><label>유효기간</label><input class="inp" th:field="*{validTerm}"><span></span></div>
+          <div class="row"><label>납기</label><input class="inp" th:field="*{dueTerm}"><span></span></div>
+          <div class="row"><label>결재조건</label><input class="inp" th:field="*{payTerms}"><span></span></div>
+          <div class="row"><label>특이사항</label><input class="inp wide" th:field="*{specialNote}"><span></span></div>
+          <div class="row"><label>상태</label>
+            <select class="inp" th:field="*{status}"><option th:each="s : ${statuses}" th:value="${s}" th:text="${s}"></option></select>
+            <span></span></div>
+          <div class="row"><label>비고</label><input class="inp wide" th:field="*{note}"><span></span></div>
+        </div>
+
+        <!-- ================= 세트 견적 ================= -->
+        <th:block th:if="${form.isSet()}">
+          <h3 class="sec">세트</h3>
+          <div class="fields">
+            <div class="row"><label>세트 머리줄</label>
+              <input class="inp wide" th:field="*{setTitle}"
+                     placeholder="RF System 부속케이블 30kW(Source)+20kW(Bias) 3세트">
+              <span class="hint">견적서 품목표 맨 윗줄에 「* …」 로 들어갑니다</span></div>
+            <input type="hidden" th:field="*{setCount}">
+          </div>
+
+          <!-- 블록(Source · Bias)마다 머리줄 + 품목 -->
+          <div class="setblock" th:each="b, bi : ${form.blocks()}">
+            <div class="fields block-head">
+              <div class="row"><label th:text="'블록 ' + ${bi.count}">블록</label>
+                <span class="inline">
+                  <input type="hidden" th:field="*{items[__${b.head()}__].kind}">
+                  <input class="inp w80" th:field="*{items[__${b.head()}__].noText}" placeholder="1.">
+                  <input class="inp wide" th:field="*{items[__${b.head()}__].name}" placeholder="*Sourse(13.56MHz)">
+                </span>
+                <span class="hint">견적서의 블록 머리줄 이름</span></div>
+              <div class="row"><label>세트 수 · 단위</label>
+                <span class="inline">
+                  <input class="inp w80" th:field="*{items[__${b.head()}__].qtyNum}" placeholder="3">
+                  <input class="inp w80" th:field="*{items[__${b.head()}__].qtyUnit}" placeholder="sets">
+                </span><span class="hint">견적서 블록 머리줄의 <b>수량</b> 칸 (예: 3 sets) — 비우면 1 세트</span></div>
+              <div class="row"><label>목표 금액</label>
+                <input class="inp target num" th:field="*{items[__${b.head()}__].targetAmount}" placeholder="5,000,000">
+                <span class="hint"><b>1세트 금액</b>을 적으세요. 저장하면 아래 품목 단가로 나눠 적힙니다 —
+                  <b>같은 규격 · 같은 길이</b>는 단가를 똑같이 맞추고, 길이마다 <b>원가(단가표) 대비 인상률이 비슷하게</b>
+                  1,000원 단위로 나눕니다 (합계는 목표 금액과 맞춥니다). 직접 정한 단가는 <b>고정</b> 에 체크하세요</span></div>
+            </div>
+            <div class="tbl-wrap">
+              <table class="tbl small ship-tbl">
+                <thead><tr>
+                  <th class="c" style="width:52px">번호</th>
+                  <th style="width:190px">케이블 품명 <span class="muted">(단가표)</span></th>
+                  <th>품명 <span class="muted">(직접 기재)</span></th><th style="width:160px">규격</th>
+                  <th class="c" style="width:66px">길이(m)</th>
+                  <th class="c" style="width:56px">수량</th><th class="c" style="width:52px">단위</th>
+                  <th class="r" style="width:120px">단가</th>
+                  <th class="c" style="width:44px">고정</th>
+                </tr></thead>
+                <tbody class="blockRows">
+                  <tr th:each="i : ${b.rows()}">
+                    <td><input type="hidden" th:field="*{items[__${i}__].kind}">
+                      <input class="inp" th:field="*{items[__${i}__].noText}"></td>
+                    <td><select class="inp cname"><option value="">(직접 입력)</option>
+                        <option th:each="cp : ${cablePrices}" th:value="${cp.name}" th:text="${cp.label()}"></option></select></td>
+                    <td><textarea class="inp pname multi" rows="2"
+                             th:field="*{items[__${i}__].name}"
+                             placeholder="INPUT CABLE (RFG)&#10;2줄로 적어도 됩니다"></textarea></td>
+                    <td><input class="inp spec" th:field="*{items[__${i}__].spec}" placeholder="KR16840YA408(30M)"></td>
+                    <td><input class="inp len num" th:field="*{items[__${i}__].lenM}" placeholder="30"></td>
+                    <td><input class="inp qty num" th:field="*{items[__${i}__].qtyNum}"></td>
+                    <td><input class="inp" th:field="*{items[__${i}__].qtyUnit}"></td>
+                    <td><input class="inp price num r" th:field="*{items[__${i}__].unitPrice}"></td>
+                    <td class="c"><input type="checkbox" class="fix" th:field="*{items[__${i}__].fixed}"
+                           title="이 줄 단가는 배분에서 건드리지 않습니다"></td>
+                  </tr>
+                </tbody>
+                <tfoot><tr>
+                  <td colspan="7" class="r muted">블록 단가 합 (1세트)</td>
+                  <td class="r num blockSum">0</td><td></td>
+                </tr></tfoot>
+              </table>
+            </div>
+          </div>
+          <p class="muted small">
+            블록 머리줄의 <b>목표 금액</b>을 넣고 저장하면 그 블록 품목 단가가 <b>케이블 단가표 비율</b>로 나눠 적힙니다
+            (1,000원 단위, 합계가 목표 금액과 정확히 맞게 보정). 직접 정한 단가는 <b>고정</b> 에 체크하면 그대로 둡니다.
+            배분된 뒤에는 자유롭게 고쳐 저장하시면 됩니다 — 목표 금액을 비우면 배분하지 않습니다.
+          </p>
+        </th:block>
+
+        <!-- ================= 일반 견적 ================= -->
+        <th:block th:unless="${form.isSet()}">
+          <h3 class="sec">품목</h3>
+          <div class="tbl-wrap">
+            <table class="tbl small ship-tbl">
+              <thead><tr>
+                <th class="c" style="width:34px">No</th>
+                <th class="c" style="width:58px">번호</th>
+                <th>품명</th><th style="width:200px">규격</th>
+                <th class="c" style="width:66px">수량</th><th class="c" style="width:58px">단위</th>
+                <th class="r" style="width:120px">단가</th>
+                <th class="r" style="width:130px">합계</th>
+                <th style="width:28px"></th>
+              </tr></thead>
+              <tbody id="itemRows">
+                <tr th:each="it, s : *{items}">
+                  <td class="c ship-no" th:text="${s.count}"></td>
+                  <td><input type="hidden" th:field="*{items[__${s.index}__].kind}">
+                    <input class="inp" th:field="*{items[__${s.index}__].noText}" placeholder="1)"></td>
+                  <td><textarea class="inp pname multi" rows="2"
+                      th:field="*{items[__${s.index}__].name}"
+                      placeholder="MB-SIGNAL&#10;2줄로 적어도 됩니다"></textarea></td>
+                  <td><input class="inp spec" th:field="*{items[__${s.index}__].spec}" placeholder="KR16840YA531(10M)"></td>
+                  <td><input class="inp qty num" th:field="*{items[__${s.index}__].qtyNum}"></td>
+                  <td><input class="inp" th:field="*{items[__${s.index}__].qtyUnit}" placeholder="ea"></td>
+                  <td><input class="inp price num r" th:field="*{items[__${s.index}__].unitPrice}"></td>
+                  <td><input class="inp amt num r" th:field="*{items[__${s.index}__].amount}"></td>
+                  <td class="c"><button type="button" class="row-del" title="줄 빼기">×</button></td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr><td colspan="2"><button type="button" class="btn small" id="btnAddItem">＋ 줄 추가</button></td>
+                  <td colspan="5" class="r"><b>공급가 (VAT 별도)</b></td>
+                  <td class="r num"><b id="itemTotal">0</b></td><td></td></tr>
+                <tr><td colspan="7" class="r muted">부가세 10%</td>
+                  <td class="r num" id="itemVat">0</td><td></td></tr>
+                <tr><td colspan="7" class="r"><b>합계</b></td>
+                  <td class="r num"><b id="itemSum">0</b></td><td></td></tr>
+              </tfoot>
+            </table>
+          </div>
+          <p class="muted small">
+            단가 대신 "귀사요청에 따라 제외" 처럼 적으려면 품명 끝에 적고 단가를 비워 두세요.
+            합계를 직접 적으면 수량 × 단가로 덮어쓰지 않습니다.
+          </p>
+        </th:block>
+
+        <div class="nav-row">
+          <button class="btn primary" type="submit" name="after" value="">💾 저장</button>
+          <button class="btn" type="submit" name="after" value="preview">👁 엑셀 미리보기</button>
+          <a class="btn" th:if="${fileReady}"
+             th:href="'/dm/quotes/' + ${quote.id} + '/file/preview'">📄 만든 파일 미리보기</a>
+          <button class="btn success" type="submit" name="after" value="download">⬇ 저장 + 엑셀로 내려받기 (.xls)</button>
+          <a class="btn" href="/dm/quotes">목록</a>
+          <span class="spacer"></span>
+          <span class="muted small" th:if="${quote != null and quote.updatedBy != null}"
+                th:text="'수정 ' + ${quote.updatedBy} + ' ' + ${#temporals.format(quote.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+        </div>
+        <p class="muted small">
+          <b>저장</b> — 견적 내용을 <b>프로그램 안에만</b> 저장합니다 (NAS 폴더에는 올리지 않습니다) ·
+          <b>엑셀 미리보기</b> — 저장한 뒤 지금 값으로 만든 견적서를 화면에서 봅니다 ·
+          <b>만든 파일 미리보기</b> — 폴더에 저장해 둔 견적서 파일을 봅니다 ·
+          <b>저장 + 엑셀로 내려받기</b> — 저장하고 <b>폴더에 견적서(.xls)를 올린 뒤</b> 내 컴퓨터로 받습니다
+        </p>
+      </form>
+
+      <!-- ===== 결재 승인 — 결재 지정자만 누를 수 있다 (국내 발주서와 같은 방식) ===== -->
+      <section class="panel approve-box" th:if="${quote != null}">
+        <h2>결재 승인
+          <span class="lv" th:classappend="${quote.isApproved()} ? 'ok' : 'soon'"
+                th:text="${quote.isApproved()} ? '결재 완료' : '결재 대기'">대기</span>
+          <span class="muted small" th:if="${quote.isApproved()}" th:text="${quote.approvedText()}"></span>
+        </h2>
+
+        <!-- 결재 지정자 목록 -->
+        <div class="apline">
+          <div class="apcell" th:each="a : ${quoteApprovers}"
+               th:classappend="${a.userId != null and me.id() != null and a.userId.equalsIgnoreCase(me.id())} ? 'mine' : ''">
+            <span class="aptop" th:text="${a.roleName} ?: '담당'">직책</span>
+            <span class="apwho" th:text="${a.name} ?: ${a.userId}">이름</span>
+            <span class="apwhen" th:text="${a.userId}">아이디</span>
+          </div>
+          <div class="apcell" th:if="${#lists.isEmpty(quoteApprovers)}">
+            <span class="aptop">지정자 없음</span>
+            <span class="apwho">전원 가능</span>
+            <span class="apwhen">&nbsp;</span>
+          </div>
+        </div>
+
+        <!-- 결재 지정자 본인일 때만 단추가 보인다 -->
+        <div class="nav-row" th:if="${canApproveQuote}">
+          <button class="btn success" type="submit" form="quoteApprove" th:unless="${quote.isApproved()}"
+                  th:attr="data-confirm='이 견적서를 결재 승인할까요? 프로그램에 ' + ${me.display()} + ' 이름과 오늘 날짜가 남습니다.'">✔ 결재 승인</button>
+          <button class="btn" type="submit" form="quoteUnapprove" th:if="${quote.isApproved()}">결재 취소</button>
+          <a class="btn" th:href="'/dm/quotes/' + ${quote.id} + '/preview'">👁 엑셀 미리보기</a>
+          <a class="btn" th:href="'/dm/quotes/' + ${quote.id} + '/quote.xls'">⬇ 엑셀로 내려받기 (.xls)</a>
+          <span class="spacer"></span>
+          <span class="muted small" th:text="'결재 지정자 — ' + ${me.display()}"></span>
+        </div>
+        <div class="flash err" th:unless="${canApproveQuote}">
+          <b>결재 지정자가 아닙니다</b> — 이 견적서는 위에 보이는 지정자만 승인할 수 있습니다.
+          지정은 <a href="/admins">[결재 권한]</a> 화면에서 로그인 ID 로 합니다.
+        </div>
+
+        <p class="muted small">
+          승인하면 <b>프로그램 안에</b> 결재한 사람과 날짜가 남습니다 — 견적서 목록과 이 화면에서 보입니다.
+          <b>견적서 엑셀에는 결재칸을 넣지 않습니다</b> (국내 발주서와 같습니다).
+          결재를 취소하면 표시도 사라집니다.
+        </p>
+      </section>
+
+      <!-- 결재 (위 폼 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <form th:if="${quote != null}" id="quoteApprove" method="post" th:action="'/dm/quotes/' + ${quote.id} + '/approve'"></form>
+      <form th:if="${quote != null}" id="quoteUnapprove" method="post" th:action="'/dm/quotes/' + ${quote.id} + '/approve'"
+            data-confirm="결재를 취소할까요?"><input type="hidden" name="on" value="off"></form>
+
+      <section class="panel" th:if="${quote != null}">
+        <h2>견적서 파일
+          <span class="lv late" th:if="${quote.isFileOff()}">폴더에 파일 없음</span>
+        </h2>
+        <div class="attach">
+          <ul class="attach-list" th:if="${quote.filePath != null}">
+            <li><a th:href="'/dm/quotes/' + ${quote.id} + '/file'" th:text="'📄 ' + ${quote.fileName()}"></a>
+              <span class="muted small" th:text="${quote.filePath}"></span>
+              <button type="submit" class="x" form="fileDelForm" title="파일만 지우기">×</button></li>
+          </ul>
+          <p class="muted small" th:if="${quote.filePath == null and !quote.isFileOff()}">
+            아직 폴더에 저장한 파일이 없습니다 — [⬇ 저장 + 엑셀로 내려받기] 를 누르면 만들어집니다.</p>
+          <p class="muted small" th:if="${quote.filePath == null and quote.isFileOff()}">
+            폴더에 있던 파일을 지웠습니다 — <b>견적 내용은 그대로 남아 있습니다</b>.
+            다시 넣으려면 [⬇ 저장 + 엑셀로 내려받기] 를 누르세요.</p>
+          <div class="nav-row">
+            <a class="btn" th:href="'/dm/quotes/' + ${quote.id} + '/preview'">👁 엑셀 미리보기</a>
+            <a class="btn" th:if="${fileReady}"
+               th:href="'/dm/quotes/' + ${quote.id} + '/file/preview'">📄 만든 파일 미리보기</a>
+            <a class="btn" th:href="'/dm/quotes/' + ${quote.id} + '/quote.xls'">⬇ 엑셀로 내려받기 (.xls)</a>
+            <button class="btn" type="submit" form="fileDelForm" th:if="${quote.filePath != null}"
+                    data-confirm="저장된 견적서 파일만 지울까요? 견적 내용은 남고, 저장해도 파일을 다시 만들지 않습니다.">견적서 파일 삭제</button>
+            <button class="btn" type="submit" form="reviseForm"
+                    data-confirm="이 견적서의 개정본(R1 · R2)을 만들까요? 내용을 그대로 복사합니다.">개정본 만들기</button>
+            <span class="spacer"></span>
+            <button class="btn danger" type="submit" form="delForm">견적서 삭제</button>
+          </div>
+        </div>
+        <p class="muted small" th:text="'저장 위치: ' + ${quoteFolder} + ' \ ' + ${quote.docName()}"></p>
+      </section>
+      <th:block th:if="${quote != null}">
+        <form id="fileDelForm" method="post" th:action="'/dm/quotes/' + ${quote.id} + '/file/delete'"
+              data-confirm="저장된 견적서 파일만 지울까요? 견적 내용은 남습니다."></form>
+        <form id="reviseForm" method="post" th:action="'/dm/quotes/' + ${quote.id} + '/revise'"></form>
+        <form id="delForm" method="post" th:action="'/dm/quotes/' + ${quote.id} + '/delete'"
+              data-confirm="이 견적서를 지울까요? 목록에서 사라집니다 (저장한 파일은 폴더에 남습니다)."></form>
+      </th:block>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script th:inline="javascript">
+/*<![CDATA[*/
+var CABLE_PRICES = /*[(${cablePricesJson})]*/ [];
+/*]]>*/
+</script>
+<script>
+(function () {
+  function num(v) { v = (v || '').replace(/,/g, '').trim(); return v === '' || isNaN(v) ? null : parseFloat(v); }
+  function won(n) { return Math.round(n).toLocaleString('ko-KR'); }
+
+  // 품명이 먼저 — 도면번호가 같은 줄이 여럿이면 제작처가 준 표(HTC 외)를 먼저 쓴다
+  function priceRow(name) {
+    if (!name) return null;
+    var k = String(name).replace(/\s+/g, '').toLowerCase(), i, p, draw = null;
+    for (i = 0; i < CABLE_PRICES.length; i++) {
+      p = CABLE_PRICES[i];
+      if (String(p.name).replace(/\s+/g, '').toLowerCase() === k) return p;
+      if (String(p.label).replace(/\s+/g, '').toLowerCase() === k) return p;
+    }
+    for (i = 0; i < CABLE_PRICES.length; i++) {
+      p = CABLE_PRICES[i];
+      if (!p.drawing || String(p.drawing).replace(/\s+/g, '').toLowerCase() !== k) continue;
+      if (!draw || (draw.source === 'HTC' && p.source !== 'HTC')) draw = p;
+    }
+    return draw;
+  }
+
+  // ---- 세트 견적: 품명 고르기 · 길이 → 단가, 블록 합계 ----------------------
+  function fillPrice(tr) {
+    var sel = tr.querySelector('.cname'), lenEl = tr.querySelector('.len'), priceEl = tr.querySelector('.price');
+    if (!sel || !lenEl || !priceEl) return;
+    var p = priceRow(sel.value || tr.querySelector('.pname').value);
+    if (!p) return;
+    var L = num(lenEl.value);
+    if (L === null) return;
+    var hit = null;
+    p.lens.forEach(function (x) { if (Math.abs(x[0] - L) < 0.0001) hit = x; });
+    var spec = tr.querySelector('.spec');
+    if (spec && p.drawing && !spec.dataset.manual) spec.value = p.drawing + '(' + L + 'M)';
+    if (hit) priceEl.value = won(hit[1]);
+  }
+  // 케이블 품명을 골라도 <b>품명 칸은 직접 적은 그대로</b> 둔다 — 단가(와 규격 · 수량 빈 칸)만 채운다
+  function onPick(tr) {
+    var sel = tr.querySelector('.cname');
+    var p = priceRow(sel.value);
+    if (!p) return;
+    var q = tr.querySelector('.qty'); if (q && !q.value.trim()) q.value = '1';
+    var u = tr.querySelector('input[name$=".qtyUnit"]'); if (u && !u.value.trim()) u.value = 'ea';
+    fillPrice(tr);
+    blockSums();
+  }
+  function blockSums() {
+    document.querySelectorAll('.setblock').forEach(function (b) {
+      var t = 0;
+      b.querySelectorAll('.blockRows tr').forEach(function (tr) {
+        var v = num(tr.querySelector('.price').value);
+        if (v !== null) t += v;
+      });
+      var out = b.querySelector('.blockSum');
+      if (out) out.textContent = won(t);
+    });
+  }
+  // ---- 품명을 고르면 길이별 단가를 보여 준다 (누르면 그 줄에 길이·단가가 들어간다) ----
+  function chipBox(tr) {
+    var wrap = tr.closest('.tbl-wrap');
+    var box = wrap.nextElementSibling;
+    if (!box || !box.classList.contains('lenchips')) {
+      box = document.createElement('div');
+      box.className = 'lenchips';
+      wrap.parentNode.insertBefore(box, wrap.nextSibling);
+    }
+    return box;
+  }
+  function showChips(tr) {
+    var sel = tr.querySelector('.cname'), pname = tr.querySelector('.pname');
+    var p = priceRow((sel && sel.value) || (pname && pname.value));
+    var box = chipBox(tr);
+    box.innerHTML = '';
+    if (!p) return;
+    var t = document.createElement('span');
+    t.className = 'lenchips-t';
+    t.textContent = (p.source && p.source !== 'HTC' ? p.source + ' · ' : '') + p.label
+        + ' 길이별 단가 (VAT 별도) — 누르면 그 줄에 들어갑니다';
+    box.appendChild(t);
+    if (!p.lens.length) { box.appendChild(document.createTextNode(' 등록된 단가가 없습니다')); return; }
+    var L = num(tr.querySelector('.len') ? tr.querySelector('.len').value : '');
+    p.lens.forEach(function (x) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pricechip pick' + (L !== null && Math.abs(x[0] - L) < 0.0001 ? ' on' : '');
+      b.innerHTML = '<b>' + x[0] + 'M</b> ' + won(x[1]);
+      b.addEventListener('click', function () {
+        var lenEl = tr.querySelector('.len'), priceEl = tr.querySelector('.price'), spec = tr.querySelector('.spec');
+        if (lenEl) lenEl.value = x[0];
+        if (priceEl) priceEl.value = won(x[1]);
+        if (spec && p.drawing && !spec.dataset.manual) spec.value = p.drawing + '(' + x[0] + 'M)';
+        var q = tr.querySelector('.qty'); if (q && !q.value.trim()) q.value = '1';
+        blockSums(); showChips(tr);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  document.querySelectorAll('.setblock').forEach(function (b) {
+    b.addEventListener('change', function (e) {
+      if (e.target.classList.contains('cname')) { onPick(e.target.closest('tr')); showChips(e.target.closest('tr')); }
+      if (e.target.classList.contains('spec')) e.target.dataset.manual = '1';
+    });
+    b.addEventListener('input', function (e) {
+      if (e.target.classList.contains('len')) { fillPrice(e.target.closest('tr')); showChips(e.target.closest('tr')); }
+      blockSums();
+    });
+    b.addEventListener('focusin', function (e) {
+      var tr = e.target.closest('tr');
+      if (tr && (e.target.classList.contains('len') || e.target.classList.contains('price'))) showChips(tr);
+    });
+  });
+  blockSums();
+
+  // ---- 일반 견적: 금액 계산 · 줄 추가 ---------------------------------------
+  var rows = document.getElementById('itemRows');
+  if (!rows) return;
+  function recalc() {
+    var t = 0;
+    Array.prototype.forEach.call(rows.children, function (tr) {
+      var a = tr.querySelector('.amt'), q = num(tr.querySelector('.qty').value), p = num(tr.querySelector('.price').value);
+      if (a && a.dataset.manual !== '1' && q !== null && p !== null) a.value = won(q * p);
+      var v = num(a ? a.value : null);
+      if (v !== null) t += v;
+    });
+    document.getElementById('itemTotal').textContent = won(t);
+    document.getElementById('itemVat').textContent = won(t * 0.1);
+    document.getElementById('itemSum').textContent = won(t * 1.1);
+  }
+  rows.querySelectorAll('.amt').forEach(function (a) {
+    var tr = a.closest('tr');
+    var q = num(tr.querySelector('.qty').value), p = num(tr.querySelector('.price').value), v = num(a.value);
+    if (v !== null && !(q !== null && p !== null && Math.round(q * p) === Math.round(v))) a.dataset.manual = '1';
+  });
+  rows.addEventListener('input', function (e) {
+    if (e.target.classList.contains('amt')) e.target.dataset.manual = '1';
+    recalc();
+  });
+  rows.addEventListener('click', function (e) {
+    var b = e.target.closest('.row-del');
+    if (!b) return;
+    var tr = b.closest('tr');
+    if (rows.children.length > 1) tr.remove();
+    else tr.querySelectorAll('input, textarea').forEach(function (el) { if (el.type !== 'hidden') el.value = ''; });
+    renumber(); recalc();
+  });
+  function renumber() {
+    Array.prototype.forEach.call(rows.children, function (tr, n) {
+      tr.querySelectorAll('input, textarea').forEach(function (el) {
+        if (el.name) el.name = el.name.replace(/items\[\d+\]/, 'items[' + n + ']');
+        if (el.id) el.id = el.id.replace(/items\d+/, 'items' + n);
+      });
+      tr.querySelector('.ship-no').textContent = n + 1;
+    });
+  }
+  document.getElementById('btnAddItem').addEventListener('click', function () {
+    var tr = rows.children[rows.children.length - 1].cloneNode(true);
+    tr.querySelectorAll('input, textarea').forEach(function (el) {
+      if (el.type !== 'hidden') { el.value = ''; el.dataset.manual = ''; }
+    });
+    rows.appendChild(tr);
+    renumber();
+  });
+  recalc();
+
+  // 품명 칸(여러 줄)은 적는 줄 수만큼 저절로 늘어난다
+  function grow(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  document.querySelectorAll('textarea.multi').forEach(grow);
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.matches && e.target.matches('textarea.multi')) grow(e.target);
+  });
+})();
+</script>
+<script>
+// [⬇ 엑셀로 내려받기] 로 저장한 뒤 돌아오면 파일을 받는다
+(function () {
+  var f = document.getElementById('quoteForm');
+  if (!f) return;
+  var m = (f.getAttribute('action') || '').match(/\/dm\/quotes\/(\d+)$/);
+  if (m && /[?&]dl=1/.test(location.search)) {
+    history.replaceState(null, '', location.pathname);
+    location.href = '/dm/quotes/' + m[1] + '/quote.xls';
+  }
+})();
+</script>
+</body>
+</html>

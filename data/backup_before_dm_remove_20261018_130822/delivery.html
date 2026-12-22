@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${deal.docNo} + ' 납품')}"></head>
+<body th:with="base='/dm/deals/' + ${deal.id}, dbase='/dm/deals/' + ${deal.id} + '/deliveries'">
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('안건 관리')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <div class="deal-head">
+        <div>
+          <a href="/dm/deals" class="muted small">← 목록</a>
+          <span class="muted small">·</span>
+          <a href="/dm/deals?view=deliver" class="muted small">출하증 확인 목록</a>
+          <h2><span class="bizchip dm" th:text="${deal.bizLabel()}">내자</span>
+              <span class="mono" th:text="${deal.docNo}"></span>
+              <span th:text="${deal.customerName()} ?: '고객사 미입력'"></span> ·
+              <span th:text="${deal.model} ?: '품명 미입력'"></span>
+              <span class="lv" th:classappend="${deal.isClosed()}?'done':''" th:text="${deal.status}"></span></h2>
+          <div class="muted">진행 <b th:text="${progress.ratio()}"></b> 단계 ·
+            출하증마다 수리소 담당 → 납품담당 → 차장 → 부장 → 대표이사 순서로 확인을 체크합니다. 대표이사까지 끝나면 확정되어 잠기고 납품 단계가 완료됩니다.</div>
+        </div>
+      </div>
+
+      <!-- 단계 칩 — 안건 화면과 같다. 납품 단계 = 이 화면 -->
+      <div class="steps">
+        <a th:each="s : ${stages}" th:href="${s.no() == deliveryStage} ? ${dbase} : ${base} + '?step=' + ${s.no()}"
+           class="step" th:classappend="${s.no() == deliveryStage} ? 'cur' : (${done.contains(s.no())} ? 'done' : '')">
+          <span class="step-n" th:text="${done.contains(s.no())} ? '✔' : ${s.no()}"></span>
+          <span class="step-t" th:text="${stepNames[s.no()]}"></span>
+        </a>
+      </div>
+
+      <div th:if="${!rootOk}" class="flash err">
+        자료방 폴더를 찾을 수 없어 파일 올리기가 안 됩니다. 주소창에 <b>/settings</b> 를 입력해 자료방 경로를 지정하세요.
+      </div>
+
+      <!-- ===== 1. P.O 발행 · 근거 문서 (입력은 안건 0단계에서) ===== -->
+      <section class="panel">
+        <h2>① P.O 발행 완료 · 근거 문서
+          <span class="lv" th:classappend="${deal.canApprove()}?'ok':'late'"
+                th:text="${deal.canApprove()} ? '확인 가능' : '확인 불가'"></span>
+          <a class="btn small" th:href="${base} + '?step=0'">0단계에서 입력 · 첨부 ↗</a>
+        </h2>
+        <div class="fields">
+          <div class="row"><label>P.O 발행</label>
+            <span class="lv" th:classappend="${deal.isPoIssued()}?'ok':'late'" th:text="${deal.isPoIssued()} ? '발행 완료' : '미완료'"></span></div>
+          <div class="row"><label>P.O 번호</label><span class="mono" th:text="${deal.poNo} ?: '―'"></span>
+            <span class="muted small" th:if="${deal.poDate != null}" th:text="'수주일 ' + ${deal.poDate}"></span></div>
+          <div class="row"><label>고객 발주서</label>
+            <a th:if="${poOk}" th:href="@{/archive/download(path=${deal.poFile})}" target="_blank" th:text="${deal.poFile}"></a>
+            <span class="lv late" th:unless="${poOk}">미등록</span></div>
+          <div class="row"><label>견적서</label>
+            <a th:if="${quoteOk}" th:href="@{/archive/download(path=${deal.quoteFile})}" target="_blank" th:text="${deal.quoteFile}"></a>
+            <span class="lv late" th:unless="${quoteOk}">미등록</span>
+            <span class="muted small" th:if="${deal.quoteNo != null}" th:text="${deal.quoteNo} + (${deal.quoteDate != null} ? ' · ' + ${deal.quoteDate} : '')"></span></div>
+        </div>
+        <p class="muted small">
+          <b>P.O 발행 완료</b> 체크와 <b>고객 발주서</b> 가 있어야 아래 출하증 확인란을 체크할 수 있습니다.
+          입력과 파일 첨부는 안건의 <b>0단계 (기본정보 · 수주 · 발주)</b> 에서 합니다.
+        </p>
+      </section>
+
+      <!-- ===== 2. 출하증 작성 (회사 출하증 양식) ===== -->
+      <section class="panel">
+        <h2 th:text="${edit == null} ? '② 출하증 작성' : '② 출하증 ' + ${edit.no()} + '번 수정'">② 출하증 작성</h2>
+        <form method="post" th:action="${dbase}" th:object="${form}" class="shipform">
+          <input type="hidden" name="shipmentId" th:if="${edit != null}" th:value="${edit.id}">
+          <div class="ship-head">
+            <span class="ship-title">出 荷 証</span>
+            <label>날짜 <input type="date" th:field="*{shipDate}" class="inp" required></label>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl ship-tbl">
+              <thead>
+                <tr><th class="c">번호</th><th>인수번호</th><th>품명</th><th>모델</th><th>L/N</th><th>S/N</th>
+                    <th class="c">수량</th><th>출고처(고객사)</th><th>발주번호</th><th class="c">유/무상</th><th></th></tr>
+              </thead>
+              <tbody id="shipRows">
+                <tr th:each="it, st : *{items}">
+                  <td class="c ship-no" th:text="${st.count}">1</td>
+                  <td><input type="hidden" th:field="*{items[__${st.index}__].id}">
+                      <input type="hidden" th:field="*{items[__${st.index}__].qtyUnit}">
+                      <input th:field="*{items[__${st.index}__].receiptNo}" class="inp" placeholder="DSS…"></td>
+                  <td><input th:field="*{items[__${st.index}__].product}" class="inp" list="productList" placeholder="RFG / MB / CABLE"></td>
+                  <td><input th:field="*{items[__${st.index}__].model}" class="inp" th:placeholder="${deal.model}"></td>
+                  <td><input th:field="*{items[__${st.index}__].lotNo}" class="inp"></td>
+                  <td><input th:field="*{items[__${st.index}__].serialNo}" class="inp"></td>
+                  <td><input th:field="*{items[__${st.index}__].qtyNum}" class="inp qty" placeholder="1"></td>
+                  <td><select th:field="*{items[__${st.index}__].shipToCode}" class="inp">
+                        <option value="" th:text="${deal.customerName()} ?: '(고객사)'">(고객사)</option>
+                        <option th:each="c : ${shipTos}" th:value="${c.code}" th:text="${c.name}"></option></select></td>
+                  <td><input th:field="*{items[__${st.index}__].orderNo}" class="inp" th:placeholder="${deal.poNo}"></td>
+                  <td><select th:field="*{items[__${st.index}__].chargeType}" class="inp">
+                        <option value="유상">유상</option><option value="무상">무상</option></select></td>
+                  <td class="c"><button type="button" class="row-del" title="이 줄 빼기">×</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <datalist id="productList"><option th:each="p : ${products}" th:value="${p}"></option></datalist>
+          <div class="toolbar" style="margin-top:6px">
+            <button type="button" class="btn small" id="btnAddRow">＋ 줄 추가</button>
+            <span class="muted small">× 로 줄을 뺍니다(저장해야 반영). 빈 줄은 저장하지 않습니다. 출고처 · 발주번호를 비우면 안건의 고객사 · P.O 번호로 저장됩니다.
+              새 출하증 첫 줄에는 안건의 모델 · L/N · S/N · 수량 · P.O 번호가 미리 들어갑니다.
+              엑셀 양식은 한 장에 4줄이라, 넘치면 다음 장으로 이어집니다.</span>
+          </div>
+          <div class="fields">
+            <div class="row"><label>특이사항</label><textarea th:field="*{remark}" class="inp wide" rows="3"></textarea></div>
+            <div class="row"><label>납품자</label><input th:field="*{deliverer}" class="inp"></div>
+          </div>
+          <div class="nav-row">
+            <a class="btn" th:if="${edit != null}" th:href="${dbase}">수정 취소</a>
+            <span class="spacer"></span>
+            <button class="btn primary" th:text="${edit == null} ? '출하증 저장' : '수정 저장'">출하증 저장</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===== 3. 출하증 목록 · 확인 ===== -->
+      <section class="panel">
+        <h2>③ 출하증 목록 · 확인</h2>
+        <p class="flash err" th:if="${!deal.canApprove()}">
+          안건 <a th:href="${base} + '?step=0'">0단계</a> 에서 <b>P.O 발행 완료</b> 체크와 <b>고객 발주서 등록</b>을 먼저 끝내세요. 그 전에는 확인란을 체크해도 저장되지 않습니다.
+        </p>
+        <div th:replace="~{layout :: apguide(${roles}, true)}"></div>
+
+        <div class="ship-card" th:each="x : ${sheets}" th:classappend="${x.s().tag()}">
+          <div class="ship-card-head">
+            <b th:text="'출하증 ' + ${x.s().no()} + '번'">출하증 1번</b>
+            <span th:text="${x.s().dateText()} ?: '날짜 미입력'"></span>
+            <span class="lv" th:classappend="${x.s().tag()}" th:text="${x.s().statusText()}"></span>
+            <span class="muted small" th:text="'확인 ' + ${x.progress()}"></span>
+            <span class="spacer"></span>
+            <a class="btn small" th:href="${dbase} + '/' + ${x.s().id} + '/print.xlsx'">📄 출하증 엑셀</a>
+            <a class="btn small" th:if="${x.editable()}" th:href="@{${dbase}(edit=${x.s().id})}">수정</a>
+            <form th:if="${x.deletable()}" method="post" th:action="${dbase} + '/' + ${x.s().id} + '/delete'"
+                  data-confirm="이 출하증을 지울까요? 품목 줄도 함께 지워집니다." style="display:inline">
+              <button class="btn small danger">삭제</button></form>
+            <span class="muted small" th:unless="${x.editable()}">🔒 확정</span>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl small">
+              <thead>
+                <tr><th class="c">번호</th><th>인수번호</th><th>품명</th><th>모델</th><th>L/N</th><th>S/N</th>
+                    <th class="r">수량</th><th>출고처</th><th>발주번호</th><th class="c">유/무상</th></tr>
+              </thead>
+              <tbody>
+                <tr th:each="v, st : ${x.items()}">
+                  <td class="c" th:text="${st.count}"></td>
+                  <td class="mono" th:text="${v.receiptNo}"></td>
+                  <td th:text="${v.product}"></td>
+                  <td th:text="${v.model}"></td>
+                  <td class="mono" th:text="${v.lotNo}"></td>
+                  <td class="mono" th:text="${v.serialNo}"></td>
+                  <td class="r num" th:text="${v.qtyText()}"></td>
+                  <td th:text="${v.shipToName()}"></td>
+                  <td class="mono" th:text="${v.orderNo}"></td>
+                  <td class="c"><span class="lv" th:classappend="${v.isFree()}?'soon':''" th:text="${v.chargeType}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(x.items())}"><td colspan="10" class="muted center">품목이 없습니다. [수정] 으로 줄을 넣으세요.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="ship-foot">
+            <div class="ship-remark">
+              <span class="muted small">특이사항</span> <span th:text="${x.s().remark} ?: '―'"></span><br>
+              <span class="muted small">납품자</span> <span th:text="${x.s().deliverer} ?: '―'"></span>
+            </div>
+            <div class="apline">
+              <th:block th:each="a, it : ${x.line()}">
+                <span class="apgroup" th:if="${it.index == 0}">수리소 확인</span>
+                <span class="apgroup" th:if="${it.index == 1}">관리부 확인</span>
+                <form method="post" th:action="${dbase} + '/' + ${x.s().id} + '/approve'" class="apcell"
+                      th:classappend="${a.isDone()}?'done':''">
+                  <input type="hidden" name="step" th:value="${it.index}">
+                  <input type="hidden" name="on" th:value="${a.isDone()} ? 'off' : 'on'">
+                  <label class="aptop">
+                    <input type="checkbox" th:checked="${a.isDone()}" onchange="this.form.submit()">
+                    <span th:text="${a.roleName}">담당</span>
+                  </label>
+                  <span class="apwho" th:text="${a.whoText()}"></span>
+                  <span class="apwhen" th:text="${a.whenText()}"></span>
+                </form>
+              </th:block>
+            </div>
+          </div>
+        </div>
+        <p class="muted center" th:if="${#lists.isEmpty(sheets)}">
+          아직 작성한 출하증이 없습니다. ② 에서 출하증을 작성하면 여기에 확인란 다섯 칸이 생깁니다.</p>
+        <p class="muted small">
+          확인은 <b>수리소 담당 → 납품담당 → 차장 → 부장 → 대표이사</b> 순서로만 체크됩니다. 체크를 풀 때는 위(대표이사)부터 풉니다.
+          대표이사까지 끝나면 그 출하증은 <b>확정</b>되어 잠기고, 안건의 납품일과 2단계(납품·출하)가 자동으로 채워집니다.
+          <b>📄 출하증 엑셀</b> 은 회사 출하증 양식에 내용과 확인한 사람 · 날짜를 채워 내려받습니다.
+        </p>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('국내 발주')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('국내 발주 (부품 목록)')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <form class="toolbar" method="get" action="/dm/orders">
+        <a class="btn primary" href="/dm/orders/new?form=NORMAL">＋ 일반 발주</a>
+        <a class="btn primary" href="/dm/orders/new?form=SET">＋ 세트 발주</a>
+        <a class="btn" th:href="@{/dm/orders/export.xlsx(year=${year},category=${category},q=${q},state=${state})}">엑셀 내보내기</a>
+        <a class="btn" href="/dm/orders/prices">케이블 단가표</a>
+        <span class="spacer"></span>
+        <input type="hidden" name="category" th:value="${category}">
+        <label>연도
+          <select name="year" class="inp" onchange="this.form.submit()">
+            <option value="전체" th:selected="${year=='전체' or year==''}">전체</option>
+            <option th:each="y : ${years}" th:value="${y}" th:text="${y} + '년'" th:selected="${#strings.toString(y)==year}"></option>
+          </select>
+        </label>
+        <label>상태
+          <select name="state" class="inp" onchange="this.form.submit()">
+            <option value="">전체</option>
+            <option th:each="s : ${states}" th:value="${s}" th:text="${s}" th:selected="${s==state}"></option>
+          </select>
+        </label>
+        <label>검색 <input type="text" name="q" th:value="${q}" placeholder="발주번호·제작사·제품명·발주자…" class="inp w180"></label>
+        <button class="btn" type="submit">조회</button>
+      </form>
+
+      <!-- 구분 A~E 칩 (누르면 그 구분만) -->
+      <div class="chips">
+        <a class="chip" th:classappend="${category==''}?'on'"
+           th:href="@{/dm/orders(year=${year},q=${q},state=${state})}">전체</a>
+        <a th:each="c : ${cats}" class="chip" th:classappend="${c.key()==category}?'on'"
+           th:href="@{/dm/orders(year=${year},q=${q},state=${state},category=${c.key()})}">
+          <b th:text="${c.key()}"></b> <span th:text="${c.label()}"></span>
+          <span class="muted small" th:text="${c.cnt()} + '건 · ' + ${c.amount()}"></span>
+        </a>
+        <span class="spacer"></span>
+        <strong class="order-sum" th:text="${lines.size()} + '건    총금액 ' + ${total} + '원 (VAT 별도)'"></strong>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl order-tbl">
+          <thead><tr>
+            <th class="c">NO.</th><th>DSS 발주서</th><th class="c">발주일</th><th class="c">구분</th><th>제작사</th>
+            <th class="c">발주자</th><th>제품명 · 제품번호</th><th class="r">총금액 (VAT별도)</th>
+            <th class="c">희망 납기일</th><th class="c">DSS 도착일</th><th class="c">상태</th><th class="c">결재</th><th>비고</th>
+            <th class="c">세금계산서</th><th class="c">송금일</th><th>고객사</th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="l : ${lines}" th:with="o=${l.o()}" th:classappend="${o.tag()}" class="rowlink"
+                th:attr="data-href='/dm/orders/' + ${o.id}">
+              <td class="c num" th:text="${l.no()}"></td>
+              <td class="mono"><span th:text="${o.orderNo}"></span>
+                <a class="pdf-link" th:href="'/dm/orders/' + ${o.id} + '/preview'"
+                   title="발주서 엑셀 미리보기" onclick="event.stopPropagation()">👁</a>
+                <a th:if="${o.orderNo != null}" class="pdf-link" th:href="'/dm/orders/' + ${o.id} + '/po.xls'"
+                   title="발주서 엑셀로 내려받기 (.xls)" onclick="event.stopPropagation()">📄</a></td>
+              <td class="c mono" th:text="${o.orderDate}"></td>
+              <td class="c"><span class="catchip" th:classappend="'cat-' + ${o.category}" th:text="${o.category}"
+                                  th:title="${o.categoryText()}"></span></td>
+              <td th:text="${o.vendorName}"></td>
+              <td class="c" th:text="${o.orderer}"></td>
+              <td class="items">
+                <div th:if="${o.isSetForm()}" class="item-line">
+                  <span class="lv soon">세트</span>
+                  <b th:text="${o.setTitle} ?: ${o.titleText()}"></b>
+                </div>
+                <div th:each="it : ${o.items}" class="item-line" th:if="${!o.isSetForm() or it.isSet()}">
+                  <span th:text="${it.line()}"></span>
+                  <span class="muted num" th:if="${o.items.size() > 1 and it.amount != null}"
+                        th:text="${it.amountText()}"></span>
+                </div>
+              </td>
+              <td class="r num"><b th:text="${o.totalText()}"></b></td>
+              <td class="c mono" th:text="${o.needDate}"></td>
+              <td class="c mono" th:text="${o.arrivalDate}"></td>
+              <td class="c"><span class="lv" th:classappend="${o.tag()}" th:text="${o.state()}"></span></td>
+              <td class="c"><span class="lv" th:if="${o.isApproved()}" th:classappend="'ok'" th:title="${o.approvedText()}">결재</span></td>
+              <td class="note" th:text="${o.note}"></td>
+              <td class="c mono" th:text="${o.taxDate}"></td>
+              <td class="c mono" th:text="${o.remitDate}"></td>
+              <td th:text="${o.customerName}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(lines)}"><td colspan="16" class="muted center">조건에 맞는 발주가 없습니다. [＋ 발주 등록] 으로 추가하세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">
+        구분 — <span th:each="k : ${categories}"><b th:text="${k.key()}"></b> <span th:text="${k.label()}"></span>&nbsp;&nbsp;</span><br>
+        행 색상 — <span class="lv late">납기 경과</span> 도착 전인데 희망 납기일이 지남 · <span class="lv soon">납기 임박</span> 7일 이내 · <span class="lv ok">송금 완료</span>
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' · DSS 내자·외자 업무'">DSS 내자·외자 업무</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+
+<body>
+<!-- 좌측 메뉴 -->
+<aside th:fragment="sidebar" class="sidebar">
+  <div class="brand">DSS 내자·외자 업무</div>
+  <nav>
+    <div class="grp fx">외자 <span class="muted">FX · 수입·중개</span></div>
+    <a href="/fx"        th:classappend="${active_menu=='dash-fx'}?'on'">현황</a>
+    <a href="/fx/deals"  th:classappend="${active_menu=='deals' and biz?.name()=='FX'}?'on'">안건 관리</a>
+    <a href="/fx/flow"   th:classappend="${active_menu=='flow' and biz?.name()=='FX'}?'on'">업무 플로우</a>
+
+    <div class="grp dm">내자 <span class="muted">DM · 수리·납품</span></div>
+    <a href="/dm"        th:classappend="${active_menu=='dash-dm'}?'on'">현황</a>
+    <a href="/dm/deals"  th:classappend="${active_menu=='deals' and biz?.name()=='DM'}?'on'">안건 관리</a>
+    <a href="/dm/orders" th:classappend="${active_menu=='orders'}?'on'">국내 발주</a>
+    <a href="/dm/stock"  th:classappend="${active_menu=='stock'}?'on'">CS 재고</a>
+
+    <div class="sep"></div>
+    <a href="/archive"   th:classappend="${active_menu=='archive'}?'on'">자료방</a>
+    <!-- 설정 · 기준정보 : 메뉴에서만 숨김. 주소 /settings 로는 그대로 들어갈 수 있다 -->
+  </nav>
+  <div class="side-foot">
+    <div th:text="${me.display()}">사용자</div>
+    <div class="muted" th:text="${me.role()}">역할</div>
+    <a class="muted" href="/logout" th:if="${me.isPresent()}">나가기</a>
+  </div>
+</aside>
+
+<!-- 상단 바 -->
+<header th:fragment="topbar(title)" class="topbar">
+  <h1>
+    <span th:if="${biz != null}" class="bizchip" th:classappend="${biz.name().toLowerCase()}" th:text="${biz.label()}">외자</span>
+    <span th:text="${title}">제목</span>
+  </h1>
+  <div class="topbar-right">
+    <span th:text="${companyName}">회사</span>
+    <span class="dot"></span>
+    <span th:text="${today}">날짜</span>
+  </div>
+</header>
+
+<!-- 결재선 · 확인란 안내 (발주: 결재선 / 출하증: 확인란) -->
+<div th:fragment="apguide(line, ship)" class="apguide">
+  <span class="apguide-t" th:text="${ship} ? '출하증 확인란' : '결재선'">결재선</span>
+  <div class="apline preview">
+    <div class="apcell" th:each="r : ${line}">
+      <span class="aptop"><input type="checkbox" disabled> <span th:text="${r}">담당</span></span>
+      <span class="apwho">&nbsp;</span>
+      <span class="apwhen">&nbsp;</span>
+    </div>
+  </div>
+  <span class="muted small" th:unless="${ship}">
+    등록한 줄마다 이 다섯 칸이 생깁니다. <b>체크하면 그 자리에서 저장</b>되고 누가·언제 찍었는지 남습니다.<br>
+    담당부터 순서대로만 찍히고, <b>대표까지 끝나면 확정</b>되어 잠깁니다.
+  </span>
+  <span class="muted small" th:if="${ship}">
+    출하증마다 이 다섯 칸이 생깁니다. <b>체크하면 그 자리에서 저장</b>되고 누가·언제 체크했는지 남습니다.<br>
+    수리소 담당부터 순서대로만 체크되고, <b>대표이사까지 끝나면 확정</b>되어 잠깁니다.
+  </span>
+</div>
+
+<!-- 저장 결과 메시지 -->
+<div th:fragment="flash">
+  <div class="flash ok"  th:if="${msg}" th:text="${msg}"></div>
+  <div class="flash err" th:if="${err}" th:text="${err}"></div>
+</div>
+</body>
+</html>

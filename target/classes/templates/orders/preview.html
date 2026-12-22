@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="'발주서 미리보기 · ' + (${o.orderNo} ?: '새 발주')">발주서 미리보기</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="po-body">
+<div class="po-bar">
+  <b>발주서 미리보기</b>
+  <span class="muted small">실제로 만들어지는 발주서(.xls) 그대로입니다 — 저장하지 않습니다</span>
+  <span class="spacer"></span>
+  <a class="btn" th:if="${o.id != null}" th:href="'/dm/orders/' + ${o.id} + '/po.xls'">엑셀로 받기 (.xls)</a>
+  <button class="btn primary" type="button" onclick="window.print()">인쇄</button>
+  <button class="btn" type="button" onclick="window.close()">닫기</button>
+</div>
+
+<div class="flash err po-warn" th:if="${warn}" th:text="${warn}"></div>
+
+<div class="po-sheet">
+  <div th:if="${sheet}" th:utext="${sheet}"></div>
+  <p class="muted" th:unless="${sheet}">발주서를 그리지 못했습니다.</p>
+</div>
+</body>
+</html>

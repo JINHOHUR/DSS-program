@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('CS 재고 입출고 이력')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('CS 재고 — 입출고 이력')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/dm/stock" class="muted small">← 재고 목록</a>
+
+      <p class="sub" th:unless="${canEdit}">
+        <span class="lv late">보기 전용 (뷰어)</span>
+        입출고를 넣거나 고칠 권한이 없습니다 — 조회 · 엑셀 내려받기만 됩니다.
+        수정이 필요하면 <a href="/admins">[결재 권한]</a> 에서 <b>CS 재고 수정</b> 권한을 받으세요.
+      </p>
+
+      <form class="toolbar" method="get" action="/dm/stock/history">
+        <label>기간 <input type="date" name="from" th:value="${from}" class="inp"> ~ <input type="date" name="to" th:value="${to}" class="inp"></label>
+        <label>구분
+          <select name="kind" class="inp">
+            <option value="">전체</option>
+            <option th:each="k : ${kinds}" th:value="${k}" th:text="${k}" th:selected="${k==kind}"></option>
+          </select></label>
+        <label>검색 <input type="text" name="q" th:value="${q}" class="inp w180" placeholder="품목·거래처·번호·메모"></label>
+        <button class="btn" type="submit">조회</button>
+        <span class="spacer"></span>
+        <strong th:text="${moves.size()} + '건'"></strong>
+      </form>
+
+      <div class="toolbar">
+        <a class="btn" href="/dm/stock/export.xlsx?all=1">엑셀로 내려받기 (재고 + 이력)</a>
+        <span class="spacer"></span>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl move-tbl">
+          <thead><tr><th class="c">날짜</th><th class="c">구분</th><th>분류</th><th>품목</th>
+            <th class="r" th:text="${canEdit} ? '수량' : '변동'">변동</th><th class="c">이전 → 이후</th>
+            <th>거래처 · 사이트</th><th>관련 번호</th><th>메모</th><th class="c">입력</th>
+            <th class="c" th:if="${canEdit}"></th></tr></thead>
+          <tbody>
+            <!-- ＋ 입출고 추가 : 지난 날짜로도 넣을 수 있다 (넣으면 그 품목 이력을 날짜 순으로 다시 계산) -->
+            <tr class="addrow" th:if="${canEdit}">
+              <td class="c"><input class="inp" type="date" name="date" form="mvNew" th:value="${today}"></td>
+              <td class="c"><select class="inp" name="kind" form="mvNew">
+                  <option th:each="k : ${moveKinds}" th:value="${k}" th:text="${k}"></option></select></td>
+              <td colspan="2"><select class="inp wide" name="itemId" form="mvNew" required>
+                  <option value="">(품목 선택)</option>
+                  <option th:each="i : ${allItems}" th:value="${i.id}"
+                          th:text="${i.category} + ' · ' + ${i.name} + ' ' + (${i.partNo} ?: '') + ' ' + (${i.spec} ?: '') + '  [현재 ' + ${i.qtyText()} + ']'"></option>
+                </select></td>
+              <td class="r"><input class="inp w80" name="qty" form="mvNew" value="1" inputmode="decimal" required></td>
+              <td class="c muted small">자동 계산</td>
+              <td><input class="inp" name="partner" form="mvNew" placeholder="주성 · LGD 파주 …"></td>
+              <td><input class="inp" name="dealNo" form="mvNew" placeholder="DSS 2026 PO-0911"></td>
+              <td><input class="inp wide" name="memo" form="mvNew" placeholder="사용처 · 사유"></td>
+              <td class="c muted small">나</td>
+              <td class="c"><button class="btn small primary" type="submit" form="mvNew">＋ 추가</button></td>
+            </tr>
+
+            <tr th:each="m : ${moves}" th:with="i=${itemMap[m.itemId]}, fid='mv' + ${m.id}">
+              <!-- 관리자: 줄마다 바로 고칠 수 있다 -->
+              <th:block th:if="${canEdit}">
+                <td class="c"><input class="inp" type="date" name="date" th:form="${fid}" th:value="${m.moveDate}"></td>
+                <td class="c"><select class="inp" name="kind" th:form="${fid}">
+                    <option th:each="k : ${kinds}" th:value="${k}" th:text="${k}" th:selected="${k==m.kind}"></option></select></td>
+              </th:block>
+              <th:block th:unless="${canEdit}">
+                <td class="c mono" th:text="${m.moveDate}"></td>
+                <td class="c"><span class="lv" th:classappend="${m.tag()}" th:text="${m.kind}"></span></td>
+              </th:block>
+
+              <td class="muted small" th:text="${i != null} ? ${i.category} : ''"></td>
+              <td><a th:if="${i != null and i.deletedAt == null}" th:href="'/dm/stock/' + ${i.id}"
+                     th:text="${i.name} + ' ' + (${i.partNo} ?: '') + ' ' + (${i.spec} ?: '')"></a>
+                  <span th:if="${i == null or i.deletedAt != null}" class="muted"
+                        th:text="${i != null} ? ${i.name} + ' (삭제됨)' : '(삭제된 품목)'"></span></td>
+
+              <td class="r num" th:if="${canEdit}">
+                <input class="inp w80" name="qty" th:form="${fid}" th:value="${m.inputQty()}" inputmode="decimal" required></td>
+              <td class="r num" th:unless="${canEdit}"><b th:text="${m.qtyText()}"></b></td>
+
+              <td class="c num" th:text="${m.beforeText()} + ' → ' + ${m.afterText()}"></td>
+
+              <th:block th:if="${canEdit}">
+                <td><input class="inp" name="partner" th:form="${fid}" th:value="${m.partner}"></td>
+                <td><input class="inp" name="dealNo" th:form="${fid}" th:value="${m.dealNo}"></td>
+                <td><input class="inp wide" name="memo" th:form="${fid}" th:value="${m.memo}"></td>
+              </th:block>
+              <th:block th:unless="${canEdit}">
+                <td th:text="${m.partner}"></td>
+                <td class="mono small" th:text="${m.dealNo}"></td>
+                <td th:text="${m.memo}"></td>
+              </th:block>
+
+              <td class="c muted small" th:text="${m.createdBy} + ' ' + ${m.whenText()}"></td>
+              <td class="c nowrap" th:if="${canEdit}">
+                <button class="btn small primary" type="submit" th:form="${fid}">저장</button>
+                <button class="btn small danger" type="submit" th:form="${fid}" formnovalidate
+                        th:formaction="'/dm/stock/history/' + ${m.id} + '/delete'"
+                        onclick="return confirm('이 입출고 줄을 지울까요? 재고 수량은 남은 이력대로 다시 계산됩니다.')">지우기</button>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(moves)}"><td th:attr="colspan=${canEdit} ? 11 : 10" class="muted center">이 기간에 이력이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 줄마다 쓰는 폼 (표 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <th:block th:if="${canEdit}">
+        <form id="mvNew" method="post" action="/dm/stock/history">
+          <input type="hidden" name="back" th:value="${back}">
+        </form>
+        <form th:each="m : ${moves}" th:id="'mv' + ${m.id}" method="post" th:action="'/dm/stock/history/' + ${m.id}">
+          <input type="hidden" name="back" th:value="${back}">
+        </form>
+      </th:block>
+
+      <p class="muted small" th:if="${canEdit}">
+        날짜 · 구분 · 수량을 고치고 [저장] 하면 <b>그 품목의 이력을 날짜 순으로 다시 계산</b>해 현재 수량까지 맞춥니다.<br>
+        <b>입고 · 출고</b> 는 늘거나 줄어든 양, <b>조정 · 등록</b> 은 그때 세어 본 실제 수량을 넣습니다.
+        중간에 수량이 음수가 되면 저장되지 않고 어디서 모자라는지 알려 줍니다.
+      </p>
+
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

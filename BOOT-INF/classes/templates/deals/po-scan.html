@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('발주서 내용 읽기')}"></head>
+<body th:with="dbase='/dm/deals/' + ${deal.id} + '/deliveries', back='/dm/deals/' + ${deal.id} + '?step=0'">
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('발주서 내용 읽기')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <div class="deal-head">
+        <div>
+          <a th:href="${back}" class="muted small">← 안건 0단계 (기본정보 · 수주 · 발주)</a>
+          <h2><span class="bizchip dm">내자</span>
+              <span class="mono" th:text="${deal.docNo}"></span>
+              <span th:text="${deal.customerName()} ?: '고객사 미입력'"></span></h2>
+          <div class="muted">
+            등록한 발주서에서 읽은 내용입니다. <b>해당하는 줄의 [이 줄로 채우기]</b> 를 누르면 안건에 옮겨 담습니다.
+          </div>
+        </div>
+      </div>
+
+      <!-- 어떤 파일을 읽을지 -->
+      <form class="toolbar" method="get" th:action="${dbase} + '/scan'">
+        <label class="grow">발주서 파일
+          <input name="path" class="inp wide" th:value="${rel}" placeholder="자료방 루트 기준 상대경로"></label>
+        <label>찾기 <input name="q" class="inp w180" th:value="${q}" placeholder="발주서번호 · S/N · 형식"></label>
+        <button class="btn primary">다시 읽기</button>
+        <a class="btn" th:href="${back}">돌아가기</a>
+      </form>
+
+      <div class="flash err" th:if="${!scan.ok()}" th:text="${scan.error()}"></div>
+
+      <!-- 못 읽었을 때는 원문이라도 보여준다 -->
+      <section class="panel" th:if="${scan.hasPreview()}">
+        <h2>발주서 원문
+          <span class="muted small">— PDF 에서 뽑아낸 글자입니다. 자동으로 못 채운 칸은 여기서 보고 손으로 넣으세요.</span></h2>
+        <textarea class="inp mono" rows="16" readonly style="width:100%;white-space:pre" th:text="${scan.preview()}"></textarea>
+        <p class="muted small">
+          PDF 는 글자가 <span class="mono">th e</span> 처럼 벌어져 나오는 일이 잦아, <b>형식이 확실한 칸만</b> 자동으로 채웁니다 —
+          발주번호 · 발주일 · 납기 · 금액 · 통화 · 수량 · PJT.
+          품명이나 고객사처럼 글자로 된 칸은 위 원문을 보고 넣어 주세요.
+        </p>
+      </section>
+
+      <div th:if="${scan.ok()}">
+        <p class="sub">
+          <b th:text="${scan.fileName()}"></b> 에서 <b th:text="${scan.total()}">0</b>건을 찾았고
+          <b th:text="${scan.rows().size()}">0</b>건을 보여줍니다.
+          <span class="muted">읽어낸 항목 — <span th:text="${#strings.listJoin(scan.found(), ', ')}"></span></span>
+        </p>
+
+        <form method="post" th:action="${dbase} + '/scan/apply'" id="applyForm">
+          <input type="hidden" name="rel" th:value="${rel}">
+          <input type="hidden" name="q" th:value="${q}">
+          <input type="hidden" name="index" id="rowIndex">
+
+          <div class="toolbar">
+            <label class="chk-lbl"><input type="checkbox" name="makeDelivery" checked>
+              <b>출하증에 품목도 넣기</b></label>
+            <span class="muted small">인수번호 · 모델 · L/N · S/N 으로 확인 전인 마지막 출하증에 한 줄을 넣습니다 (없으면 새 출하증 · 품명은 직접 고름)</span>
+            <span class="spacer"></span>
+            <label class="chk-lbl"><input type="checkbox" name="overwrite">
+              이미 입력된 값도 덮어쓰기</label>
+          </div>
+
+          <div class="tbl-wrap panel">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th></th><th>시트</th><th>줄</th>
+                  <th th:each="e : ${labels}" th:text="${e.value}"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr th:each="r : ${scan.rows()}">
+                  <td><button type="button" class="btn small primary pick" th:attr="data-i=${r.index()}">이 줄로 채우기</button></td>
+                  <td class="muted small" th:text="${r.sheet()}"></td>
+                  <td class="muted small mono" th:text="${r.rowNo()}"></td>
+                  <td th:each="e : ${labels}" th:text="${r.get(e.key)}"
+                      th:classappend="${e.key == 'amount'} ? 'r num' : (${e.key == 'poNo' or e.key == 'serialNo' or e.key == 'lotNo'} ? 'mono' : '')"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(scan.rows())}">
+                  <td th:attr="colspan=${labels.size()+3}" class="muted center">
+                    찾는 조건에 맞는 줄이 없습니다. 위 [찾기] 를 비우고 다시 읽어보세요.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </form>
+
+        <p class="muted small">
+          비어 있는 칸만 채웁니다. 이미 손으로 넣은 값은 그대로 두고, 무엇을 채웠는지 돌아간 화면에 알려줍니다.<br>
+          고객사는 이름으로 거래처를 찾아 <b>코드로</b> 연결합니다. 등록되지 않은 거래처면 알려주니 <b>/settings</b> 에서 먼저 등록하세요.
+        </p>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+document.querySelectorAll('.pick').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.getElementById('rowIndex').value = b.dataset.i;
+    document.getElementById('applyForm').submit();
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('CS 재고')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('CS 재고 관리')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <div class="cards stock-cards two">
+        <a class="card c-teal" th:href="@{/dm/stock(all=1)}"><div class="card-t">전체 품목</div><div class="card-n" th:text="${total}">0</div>
+          <div class="card-s">RF Cable · 부품 · 동축케이블</div></a>
+        <a class="card c-green" href="/dm/stock/history"><div class="card-t">이번 달 입출고</div>
+          <div class="card-n"><span th:text="${monthIn}">0</span><span class="muted small"> 입고 · </span><span th:text="${monthOut}">0</span><span class="muted small"> 출고</span></div>
+          <div class="card-s">입출고 이력 보기 →</div></a>
+      </div>
+
+      <div class="toolbar">
+        <a class="btn primary" th:href="@{/dm/stock/new(cat=${cat},sub=${sub})}">＋ 품목 등록</a>
+        <a class="btn" href="/dm/stock/history">입출고 이력</a>
+        <a class="btn" th:href="@{/dm/stock/export.xlsx(cat=${cat},sub=${sub},q=${q},filter=${filter},all=${all})}">엑셀 내보내기</a>
+        <a class="btn" th:href="@{/dm/stock/export.xlsx(all=1)}" title="모든 분류">전체 엑셀</a>
+        <span class="vsep"></span>
+        <form method="post" action="/dm/stock/import" enctype="multipart/form-data" class="inline"
+              data-confirm="엑셀의 품목을 한꺼번에 등록할까요? 이미 있는 품목(분류·모델·품번·길이·S/N 이 같은 것)은 건너뜁니다.">
+          <input type="file" name="file" accept=".xlsx,.xls" class="inp" style="max-width:220px">
+          <button class="btn" type="submit">엑셀 일괄 등록</button>
+          <a class="muted small" href="/dm/stock/template.xlsx">양식 받기</a>
+        </form>
+        <span class="spacer"></span>
+        <form method="get" action="/dm/stock" class="inline">
+          <input type="hidden" name="cat" th:value="${cat}">
+          <input type="hidden" name="sub" th:value="${sub}">
+          <input type="hidden" name="filter" th:value="${filter}">
+          <input type="text" name="q" th:value="${q}" placeholder="모델·품번·길이·S/N·제조사…" class="inp w180">
+          <button class="btn" type="submit">검색</button>
+        </form>
+      </div>
+
+      <div class="viewbar stock-tabs">
+        <a th:each="t : ${tabs}" class="vtab" th:classappend="${t.name()==cat and !allCats}?'on'"
+           th:href="@{/dm/stock(cat=${t.name()},filter=${filter})}">
+          <span th:text="${t.name()}"></span> <span class="muted small" th:text="${t.count()}"></span></a>
+      </div>
+      <!-- 세부 분류 (부속 케이블: RF · 60kW Source/Bias) -->
+      <div class="viewbar" th:if="${!#lists.isEmpty(subs) and !allCats}">
+        <span class="muted">세부</span>
+        <a class="vtab" th:classappend="${sub==''}?'on'" th:href="@{/dm/stock(cat=${cat},filter=${filter})}">모두</a>
+        <a th:each="s : ${subs}" class="vtab" th:classappend="${s==sub}?'on'"
+           th:href="@{/dm/stock(cat=${cat},sub=${s},filter=${filter})}" th:text="${s}"></a>
+      </div>
+      <div class="viewbar">
+        <span class="muted small" th:if="${allCats}">모든 분류에서 찾습니다
+          <a th:href="@{/dm/stock(cat=${cat})}">분류로 돌아가기</a></span>
+        <span class="spacer"></span>
+        <strong th:text="${items.size()} + '개 품목'"></strong>
+      </div>
+      <div class="tbl-wrap panel">
+        <table class="tbl stock-tbl">
+          <thead><tr>
+            <th th:if="${allCats}">분류</th><th th:if="${!#lists.isEmpty(subs) or allCats}">세부</th>
+            <th>모델 / 품명</th><th>품번</th><th>길이 / 규격</th><th>제조사</th>
+            <th class="c">소유</th><th>S/N</th><th class="r">현재 수량</th>
+            <th class="c">빠른 입출고 <span class="muted">(수량 넣고 − / +)</span></th><th>비고</th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="i, st : ${items}" th:classappend="${hl != null and hl == i.id} ? 'hl' : ''"
+                th:with="same=${st.index > 0 and items[st.index-1].name == i.name and items[st.index-1].category == i.category and items[st.index-1].subCategory == i.subCategory}">
+              <td th:if="${allCats}" class="muted small" th:text="${i.category}"></td>
+              <td th:if="${!#lists.isEmpty(subs) or allCats}" class="muted small" th:text="${i.subCategory}"></td>
+              <td><a th:href="'/dm/stock/' + ${i.id}" th:classappend="${same} ? 'rep'" th:text="${i.name}"></a></td>
+              <td class="mono small" th:text="${i.partNo}"></td>
+              <td th:text="${i.spec}"></td>
+              <td class="small" th:text="${i.maker}"></td>
+              <td class="c"><span class="owner" th:if="${i.owner != null}" th:classappend="'ow-' + ${i.owner}" th:text="${i.owner}"></span></td>
+              <td class="mono small" th:text="${i.serialNo}"></td>
+              <td class="r qty"><b th:text="${i.qtyText()}"></b> <span class="muted small" th:text="${i.unitText()}"></span></td>
+              <td class="c nowrap">
+                <form method="post" th:action="'/dm/stock/' + ${i.id} + '/move'" class="quick">
+                  <input type="hidden" name="back" th:value="${back}">
+                  <button class="btn small out" name="kind" value="출고" title="출고 (빼기)">−</button>
+                  <input type="text" name="qty" value="1" class="inp qin" inputmode="decimal">
+                  <button class="btn small in" name="kind" value="입고" title="입고 (더하기)">＋</button>
+                  <button type="button" class="btn small more" title="날짜 · 거래처 · 메모를 적어 기록 / 실사 수량 조정"
+                          th:attr="data-id=${i.id},data-label=${i.name} + ' ' + (${i.partNo} ?: '') + ' ' + (${i.spec} ?: ''),data-qty=${i.qtyText()},data-unit=${i.unitText()}">기록…</button>
+                </form>
+              </td>
+              <td class="note small" th:text="${i.note}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(items)}"><td colspan="12" class="muted center">품목이 없습니다. [＋ 품목 등록] 또는 [엑셀 일괄 등록]으로 넣으세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">
+        − / ＋ 는 적은 수량만큼 바로 출고 · 입고합니다 (오늘 날짜로 기록). 거래처 · 사이트 · 메모를 남기거나 실사한 수량으로 맞출 때는 [기록…]을 누르세요.<br>
+        수량이 <b>?</b> 로 나오는 품목은 원본 엑셀에 '多' 처럼 적혀 있어 수량을 옮기지 못한 것입니다 — [기록…] → 조정으로 수량을 넣으세요.
+      </p>
+
+      <!-- 입출고 기록 창 -->
+      <div class="modal" id="moveModal" hidden>
+        <form class="modal-box" method="post" id="moveForm">
+          <h2>입출고 기록 — <span id="mvLabel"></span></h2>
+          <p class="muted small">현재 수량 <b id="mvQty"></b></p>
+          <input type="hidden" name="back" th:value="${back}">
+          <div class="fields">
+            <div class="row"><label>구분</label>
+              <div class="seg">
+                <label class="seg-i"><input type="radio" name="kind" value="입고" checked> 입고 (+)</label>
+                <label class="seg-i"><input type="radio" name="kind" value="출고"> 출고 (−)</label>
+                <label class="seg-i"><input type="radio" name="kind" value="조정"> 조정 (실사 수량으로 맞춤)</label>
+              </div><span></span></div>
+            <div class="row"><label id="mvQtyLabel">수량</label><input class="inp w80" name="qty" id="mvAmount" value="1" inputmode="decimal" required>
+              <span class="hint" id="mvHint">입고 · 출고할 양</span></div>
+            <div class="row"><label>날짜</label><input class="inp" type="date" name="date" th:value="${today}"><span></span></div>
+            <div class="row"><label>거래처 · 사이트</label><input class="inp" name="partner" placeholder="주성 · LGD 파주 · 용진일렉콤 …"><span></span></div>
+            <div class="row"><label>관련 번호</label><input class="inp" name="dealNo" placeholder="DM-2026-0005 · DSS 2026 PO-0911"><span></span></div>
+            <div class="row"><label>메모</label><input class="inp wide" name="memo" placeholder="사용처 · 사유"><span></span></div>
+          </div>
+          <div class="nav-row">
+            <button class="btn primary" type="submit">기록</button>
+            <button class="btn" type="button" id="mvClose">닫기</button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+(function () {
+  var modal = document.getElementById('moveModal'), form = document.getElementById('moveForm');
+  document.querySelectorAll('.quick .more').forEach(function (b) {
+    b.addEventListener('click', function () {
+      form.action = '/dm/stock/' + b.dataset.id + '/move';
+      document.getElementById('mvLabel').textContent = b.dataset.label.trim();
+      document.getElementById('mvQty').textContent = b.dataset.qty + ' ' + b.dataset.unit;
+      form.querySelector('input[name=kind][value=입고]').checked = true;
+      document.getElementById('mvAmount').value = '1';
+      sync();
+      modal.hidden = false;
+      document.getElementById('mvAmount').focus();
+    });
+  });
+  function sync() {
+    var adj = form.querySelector('input[name=kind]:checked').value === '조정';
+    document.getElementById('mvQtyLabel').textContent = adj ? '실제 수량' : '수량';
+    document.getElementById('mvHint').textContent = adj ? '세어 본 현재 수량 — 차이만큼 조정 이력이 남습니다' : '입고 · 출고할 양';
+  }
+  form.querySelectorAll('input[name=kind]').forEach(function (r) { r.addEventListener('change', sync); });
+  document.getElementById('mvClose').addEventListener('click', function () { modal.hidden = true; });
+  modal.addEventListener('click', function (e) { if (e.target === modal) modal.hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') modal.hidden = true; });
+  // 방금 바꾼 줄로 스크롤
+  var hl = document.querySelector('tr.hl'); if (hl) hl.scrollIntoView({ block: 'center' });
+})();
+</script>
+</body>
+</html>

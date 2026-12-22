@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${pageTitle})}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${pageTitle})}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a th:href="${backUrl}" class="muted small">← 돌아가기</a>
+
+      <div class="viewbar noprint">
+        <b th:text="${docName}">문서 이름</b>
+        <span class="spacer"></span>
+        <a class="btn" th:if="${nowUrl != null}" th:href="${nowUrl}">👁 지금 값으로 미리보기</a>
+        <a class="btn" th:if="${madeUrl != null}" th:href="${madeUrl}">📄 만든 파일 미리보기</a>
+        <a class="btn primary" th:href="${downloadUrl}">⬇ 엑셀로 내려받기 (.xls)</a>
+        <button class="btn" type="button" onclick="window.print()">🖨 인쇄</button>
+        <a class="btn" th:href="${backUrl}">작성 화면</a>
+      </div>
+
+      <p class="muted small noprint" th:if="${kindText != null}" th:text="${kindText}"></p>
+      <p class="muted small noprint" th:if="${savedAt == null and folderText != null}">
+        [저장 + 엑셀로 내려받기] 를 누르면 여기에 들어갑니다 — <span th:text="${folderText}"></span>
+      </p>
+      <div class="flash err noprint" th:if="${warn != null and !warn.isEmpty()}" th:text="${warn}"></div>
+
+      <div class="panel xlsview">
+        <div th:utext="${table}"></div>
+      </div>
+
+      <p class="muted small noprint">
+        화면은 엑셀 파일을 그대로 그린 것입니다 — 글꼴이 조금 달라 보일 수 있고,
+        실제 파일은 [엑셀로 내려받기] 한 것과 같습니다.
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

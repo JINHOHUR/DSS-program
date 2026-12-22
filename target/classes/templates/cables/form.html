@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('케이블 발주 진행')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${cable.id == null} ? '케이블 건 등록' : '케이블 발주 진행')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/dm/orders/cables" class="muted small">← 케이블 진행 목록</a>
+
+      <div class="deal-head" th:if="${cable.id != null}">
+        <div>
+          <h2><span class="mono" th:text="${cable.quoteNo}"></span>
+            <span th:text="${cable.customer} ?: '고객처 미입력'"></span>
+            <span class="lv" th:classappend="${cable.tag()}" th:text="${cable.status}"></span></h2>
+          <div class="muted">진척 <b th:text="${cable.progress()}"></b> · 다음 <b th:text="${cable.nextText()}"></b>
+            <span th:if="${cable.needDate != null and cable.deliveryDate == null}"
+                  th:text="' · 필요시기 ' + ${cable.needDate} + ' (' + ${cable.ddayText()} + ')'"></span></div>
+        </div>
+      </div>
+
+      <!-- 6단계 칩 -->
+      <div class="steps" th:if="${cable.id != null}">
+        <span th:each="s, st : ${steps}" class="step"
+              th:classappend="${cable.stepDone(st.index)} ? 'done' : (${cable.nextStep() != null and cable.nextStep() == st.index} ? 'cur' : '')">
+          <span class="step-n" th:text="${cable.stepDone(st.index)} ? '✔' : ${st.index}"></span>
+          <span class="step-t" th:text="${s}"></span>
+        </span>
+      </div>
+
+      <form class="panel" method="post"
+            th:action="${cable.id == null} ? '/dm/orders/cables' : '/dm/orders/cables/' + ${cable.id}" th:object="${cable}">
+        <h3 class="sec">관리 번호</h3>
+        <div class="fields">
+          <div class="row"><label>케이블 견적번호</label><input class="inp wide" th:field="*{quoteNo}" required>
+            <span class="hint">이 번호로 건을 관리합니다 (같은 번호는 두 번 쓸 수 없습니다)</span></div>
+          <div class="row"><label>상태</label>
+            <select class="inp" th:field="*{status}"><option th:each="s : ${statuses}" th:value="${s}" th:text="${s}"></option></select>
+            <span class="hint">납품일을 넣으면 자동으로 완료가 됩니다</span></div>
+          <div class="row"><label>담당</label><input class="inp" th:field="*{owner}"><span></span></div>
+        </div>
+
+        <h3 class="sec">0. 요청 · 사양 접수</h3>
+        <div class="fields">
+          <div class="row"><label>요청 접수일</label><input class="inp" type="date" th:field="*{requestDate}"><span></span></div>
+          <div class="row"><label>고객처</label><input class="inp" th:field="*{customer}"><span class="hint">ICD · JUSUNG · 원익 …</span></div>
+          <div class="row"><label>사이트 · 납품장소</label><input class="inp" th:field="*{site}"><span></span></div>
+          <div class="row"><label>품명</label><input class="inp wide" th:field="*{product}"><span class="hint">동축케이블 · Interface Cable …</span></div>
+          <div class="row"><label>사양</label><input class="inp wide" th:field="*{spec}"><span class="hint">길이 · 커넥터 · 도면번호</span></div>
+          <div class="row"><label>수량</label>
+            <span class="inline"><input class="inp w80" th:field="*{qtyNum}">
+              <input class="inp w80" th:field="*{qtyUnit}"></span><span></span></div>
+          <div class="row"><label>필요시기</label><input class="inp" type="date" th:field="*{needDate}">
+            <span class="hint">이 날짜 기준으로 목록에 D-Day · 색상이 표시됩니다</span></div>
+        </div>
+
+        <h3 class="sec">1. 견적 제출</h3>
+        <div class="fields">
+          <div class="row"><label>견적일</label><input class="inp" type="date" th:field="*{quoteDate}"><span></span></div>
+          <div class="row"><label>견적금액</label><input class="inp" th:field="*{quoteAmount}">
+            <span class="hint">VAT 별도</span></div>
+        </div>
+
+        <h3 class="sec">2. 고객 P.O 수령</h3>
+        <div class="fields">
+          <div class="row"><label>P.O 번호</label><input class="inp wide" th:field="*{poNo}"><span></span></div>
+          <div class="row"><label>수주일</label><input class="inp" type="date" th:field="*{poDate}"><span></span></div>
+          <div class="row"><label>수주금액</label><input class="inp" th:field="*{orderAmount}">
+            <span class="hint" th:if="${cable.amountDiffText() != ''}"
+                  th:text="'견적금액과 차이: ' + ${cable.amountDiffText()}"></span></div>
+        </div>
+
+        <h3 class="sec">3. 제작사 발주</h3>
+        <div class="fields">
+          <div class="row"><label>제작사</label><input class="inp" th:field="*{vendorName}"><span class="hint">용진일렉콤 · 제작 업체</span></div>
+          <div class="row"><label>발주일</label><input class="inp" type="date" th:field="*{orderDate}"><span></span></div>
+          <div class="row"><label>국내 발주 연결</label>
+            <select class="inp wide" th:field="*{orderId}">
+              <option value="">(연결 안 함)</option>
+              <option th:each="o : ${orders}" th:value="${o.id}"
+                      th:text="${o.orderNo} + ' · ' + ${o.orderDate} + ' · ' + ${o.vendorName} + ' · ' + ${o.totalText()} + '원'"></option>
+            </select>
+            <span class="hint">발주서(.xls) · 결재 · NAS 저장은 연결한 [국내 발주] 건에서 그대로 처리합니다 —
+              제작사 · 발주일 · 입고일이 비어 있으면 연결한 건에서 채워 옵니다</span></div>
+        </div>
+        <p class="muted small" th:if="${order != null}">
+          연결된 발주: <a th:href="'/dm/orders/' + ${order.id}" th:text="${order.orderNo} + ' (' + ${order.state()} + ')'"></a>
+          · <a th:href="'/dm/orders/' + ${order.id} + '/po.xls'">발주서 내려받기</a>
+          <span th:if="${order.isApproved()}" class="lv ok" th:text="'결재 ' + ${order.approvedText()}"></span>
+        </p>
+        <p class="muted small" th:if="${cable.id != null and order == null}">
+          아직 연결한 발주가 없습니다 — <a href="/dm/orders/new" target="_blank">[국내 발주] 에서 발주 등록</a> 한 뒤 위에서 연결하세요.
+        </p>
+
+        <h3 class="sec">4. 입고 · 검사</h3>
+        <div class="fields">
+          <div class="row"><label>입고일 (DSS 도착)</label><input class="inp" type="date" th:field="*{arrivalDate}"><span></span></div>
+          <div class="row"><label>입고 수량</label><input class="inp w80" th:field="*{arrivalQty}"><span></span></div>
+          <div class="row"><label>검사 결과</label><input class="inp wide" th:field="*{checkNote}"><span class="hint">치수 · 도통 · 외관 등</span></div>
+        </div>
+
+        <h3 class="sec">5. 납품 · 정산</h3>
+        <div class="fields">
+          <div class="row"><label>납품일</label><input class="inp" type="date" th:field="*{deliveryDate}">
+            <span class="hint">넣으면 상태가 완료로 바뀝니다</span></div>
+          <div class="row"><label>세금계산서 발행일</label><input class="inp" type="date" th:field="*{taxDate}"><span></span></div>
+          <div class="row"><label>비고</label><input class="inp wide" th:field="*{note}"><span></span></div>
+        </div>
+
+        <div class="nav-row">
+          <button class="btn primary" type="submit">저장</button>
+          <a class="btn" href="/dm/orders/cables">목록</a>
+          <span class="spacer"></span>
+          <span class="muted small" th:if="${cable.id != null and cable.updatedBy != null}"
+                th:text="'수정 ' + ${cable.updatedBy} + ' ' + ${#temporals.format(cable.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+        </div>
+      </form>
+
+      <form th:if="${cable.id != null}" method="post" th:action="'/dm/orders/cables/' + ${cable.id} + '/delete'"
+            data-confirm="이 케이블 건을 지울까요? 목록에서 사라집니다 (연결한 국내 발주는 그대로 남습니다).">
+        <button class="btn danger" type="submit">삭제</button>
+      </form>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

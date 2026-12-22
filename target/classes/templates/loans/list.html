@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('인수품 대여')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('인수품 대여 · 회수 현황')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <!-- 회수 알림 — 지연 · 임박 건을 맨 위에 띄운다 -->
+      <section class="panel" th:if="${!#lists.isEmpty(alerts)}">
+        <h2>회수 알림 <span class="muted small" th:text="'회수예정일 ' + ${lead} + '일 전부터 표시합니다'"></span></h2>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th class="c">구분</th><th class="c">D-Day</th><th class="c">회수예정일</th>
+              <th>고객처</th><th>제품 · 型式</th><th>담당자</th><th class="c">회수</th></tr></thead>
+            <tbody>
+              <tr th:each="l : ${alerts}" th:classappend="${l.tag(lead)}" class="rowlink"
+                  th:attr="data-href='/dm/loans/' + ${l.id}">
+                <td class="c"><span class="lv" th:classappend="${l.tag(lead)}" th:text="${l.state(lead)}"></span></td>
+                <td class="c mono" th:text="${l.ddayText()}"></td>
+                <td class="c mono" th:text="${l.dueDate}"></td>
+                <td th:text="${l.customer}"></td>
+                <td th:text="${l.product} + ' · ' + ${l.model}"></td>
+                <td class="c" th:text="${l.owner}"></td>
+                <td class="c" onclick="event.stopPropagation()">
+                  <button class="btn small success" type="submit" th:form="'rt' + ${l.id}" th:if="${canReturn}">회수 완료</button>
+                  <span class="muted small" th:unless="${canReturn}" title="인수품 회수 확인 권한이 있는 관리자만 누를 수 있습니다">권한 필요</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 상태 색은 한 벌 — 지연 빨강 · 임박 주황 · 대여중 파랑 · 예정일 미정 보라 · 회수완료 초록 -->
+      <div class="cards stock-cards">
+        <a class="card c-red" th:href="@{/dm/loans(state='회수 지연')}">
+          <div class="card-t">회수 지연</div><div class="card-n" th:text="${late}">0</div>
+          <div class="card-s">회수예정일이 지난 미회수 건</div></a>
+        <a class="card c-amber" th:href="@{/dm/loans(state='회수 임박')}">
+          <div class="card-t">회수 임박</div><div class="card-n" th:text="${soon}">0</div>
+          <div class="card-s" th:text="${lead} + '일 이내 회수 예정'"></div></a>
+        <a class="card c-blue" th:href="@{/dm/loans(state='미회수')}">
+          <div class="card-t">대여중 (미회수)</div><div class="card-n" th:text="${openCnt}">0</div>
+          <div class="card-s" th:text="'전체 ' + ${totalCnt} + '건'"></div></a>
+        <a class="card c-purple" th:href="@{/dm/loans(state='예정일 미정')}">
+          <div class="card-t">예정일 미정</div><div class="card-n" th:text="${#lists.size(noDue)}">0</div>
+          <div class="card-s">날짜를 넣어야 알림이 뜹니다</div></a>
+        <a class="card c-green" th:href="@{/dm/loans(state='회수완료')}">
+          <div class="card-t">회수완료</div><div class="card-n" th:text="${totalCnt - openCnt}">0</div>
+          <div class="card-s">돌려받은 건</div></a>
+      </div>
+
+      <div class="toolbar">
+        <a class="btn primary" href="/dm/loans/new">＋ 인수품 등록</a>
+        <a class="btn" th:href="@{/dm/loans/export.xlsx(state=${state},customer=${customer},q=${q})}">엑셀 내보내기</a>
+        <span class="vsep"></span>
+        <form method="post" action="/dm/loans/import-nas" class="inline"
+              th:attr="data-confirm='NAS 엑셀에서 가져올까요? 이미 있는 건(대여일·고객처·型式이 같은 것)은 건너뜁니다. — ' + ${nasFile}">
+          <button class="btn" type="submit">NAS 엑셀에서 가져오기</button>
+        </form>
+        <form method="post" action="/dm/loans/import" enctype="multipart/form-data" class="inline">
+          <input type="file" name="file" accept=".xls,.xlsx" class="inp" style="max-width:200px">
+          <button class="btn" type="submit">파일로 가져오기</button>
+        </form>
+        <span class="spacer"></span>
+        <form method="get" action="/dm/loans" class="inline">
+          <select name="state" class="inp" onchange="this.form.submit()">
+            <option th:each="s : ${states}" th:value="${s}" th:text="${s}" th:selected="${s==state}"></option>
+          </select>
+          <select name="customer" class="inp" onchange="this.form.submit()">
+            <option value="">고객처 전체</option>
+            <option th:each="c : ${customers}" th:value="${c}" th:text="${c}" th:selected="${c==customer}"></option>
+          </select>
+          <input type="text" name="q" th:value="${q}" placeholder="型式·L/N·S/N·담당자·비고…" class="inp w180">
+          <button class="btn" type="submit">조회</button>
+        </form>
+      </div>
+
+      <div class="viewbar statekey">
+        <span class="lv late">회수 지연</span><span class="lv soon">회수 임박</span>
+        <span class="lv on">대여중</span><span class="lv warn">예정일 미정</span><span class="lv ok">회수완료</span>
+        <span class="muted small" th:text="'회수 알림은 회수예정일 ' + ${lead} + '일 전부터 뜹니다 (설정에서 바꿀 수 있습니다)'"></span>
+        <span class="spacer"></span>
+        <strong th:text="${#lists.size(rows)} + '건'"></strong>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl loan-tbl">
+          <thead><tr>
+            <th class="c">상태</th><th>인수번호</th><th class="c">대여일</th><th>고객처</th><th>제품</th><th>型式</th>
+            <th>L/N</th><th>S/N</th><th class="c">회수예정일</th><th class="c">D-Day</th>
+            <th class="c">담당자</th><th class="c">인수증</th><th class="c">회수</th>
+            <th>비고 <span class="muted">(날짜·비고 적고 저장)</span></th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="l : ${rows}" th:classappend="${l.tag(lead)}" class="rowlink"
+                th:attr="data-href='/dm/loans/' + ${l.id}">
+              <td class="c"><span class="lv" th:classappend="${l.tag(lead)}" th:text="${l.state(lead)}"></span></td>
+              <td class="mono small" th:text="${l.noText()}"></td>
+              <td class="c mono" th:text="${l.loanDate}"></td>
+              <td th:text="${l.customer}"></td>
+              <td th:text="${l.product}"></td>
+              <td class="model" th:text="${l.model}"></td>
+              <td class="mono small" th:text="${l.lotNo}"></td>
+              <td class="mono small" th:text="${l.serialNo}"></td>
+              <td class="c nowrap" onclick="event.stopPropagation()">
+                <input type="date" class="inp w130" name="dueDate" th:form="'du' + ${l.id}" th:value="${l.dueDate}">
+                <div class="duetext" th:if="${extCnt[l.id] != null}"
+                     th:text="'연장 ' + ${extCnt[l.id]} + '회 · 최초 ' + (${l.origDue} ?: '-')"></div>
+              </td>
+              <td class="c mono"><span class="dday" th:classappend="${l.tag(lead)}" th:text="${l.ddayText()}"></span></td>
+              <td class="c" th:text="${l.owner}"></td>
+              <td class="c">
+                <a th:if="${l.receiptFile != null}" th:href="@{'/dm/loans/' + ${l.id} + '/file'(name=${l.receiptFile})}"
+                   target="_blank" onclick="event.stopPropagation()" th:title="${l.receiptFile}">📎 인수증</a>
+                <a th:if="${l.receiptFile == null}" th:href="'/dm/loans/' + ${l.id}" class="muted small">첨부</a>
+              </td>
+              <td class="c nowrap" onclick="event.stopPropagation()">
+                <!-- 회수 완료 · 되돌리기는 권한이 있는 관리자만 -->
+                <button class="btn small success" type="submit" th:form="'rt' + ${l.id}"
+                        th:if="${canReturn and !l.isReturned()}">회수 완료</button>
+                <span class="muted small" th:if="${!canReturn and !l.isReturned()}"
+                      title="인수품 회수 확인 권한이 있는 관리자만 누를 수 있습니다">권한 필요</span>
+                <span th:if="${l.isReturned()}">
+                  <span class="muted small" th:text="${l.returnDate}"></span>
+                  <button class="btn small" type="submit" th:form="'rb' + ${l.id}" th:if="${canReturn}"
+                          title="회수 완료를 되돌립니다">되돌리기</button>
+                </span>
+              </td>
+              <td class="note" onclick="event.stopPropagation()">
+                <span class="inline">
+                  <input type="text" class="inp wide" name="note" th:form="'du' + ${l.id}" th:value="${l.note}"
+                         placeholder="회수예정 문구 · 사유 등">
+                  <button class="btn small primary" type="submit" th:form="'du' + ${l.id}"
+                          title="회수예정일과 비고를 저장합니다">저장</button>
+                </span>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}"><td colspan="14" class="muted center">
+              조건에 맞는 인수품이 없습니다. [＋ 인수품 등록] 또는 [NAS 엑셀에서 가져오기] 로 넣으세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 줄마다 쓰는 폼 (표 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <th:block th:each="l : ${rows}">
+        <form th:id="'du' + ${l.id}" method="post" th:action="'/dm/loans/' + ${l.id} + '/due'">
+          <input type="hidden" name="back" th:value="${back}"></form>
+        <form th:id="'rt' + ${l.id}" method="post" th:action="'/dm/loans/' + ${l.id} + '/return'" th:if="${canReturn}"
+              th:attr="data-confirm='회수 완료로 바꿀까요? — ' + ${l.customer} + ' ' + ${l.model}">
+          <input type="hidden" name="back" th:value="${back}"></form>
+        <form th:id="'rb' + ${l.id}" method="post" th:action="'/dm/loans/' + ${l.id} + '/return'" th:if="${canReturn}"
+              data-confirm="회수 완료를 되돌릴까요?">
+          <input type="hidden" name="on" value="off"><input type="hidden" name="back" th:value="${back}"></form>
+      </th:block>
+
+      <p class="muted small">
+        상태 색 (칩 · 줄 왼쪽 막대 · 카드 · D-Day · 엑셀 모두 같은 색) —
+        <span class="lv late">회수 지연</span> 회수예정일 경과 ·
+        <span class="lv soon">회수 임박</span> <span th:text="${lead} + '일 이내'"></span> ·
+        <span class="lv on">대여중</span> 회수예정일이 남은 건 ·
+        <span class="lv warn">예정일 미정</span> 날짜가 없어 알림 불가 ·
+        <span class="lv ok">회수완료</span> 돌려받은 건<br>
+        <b>회수예정일(날짜)과 비고는 이 목록에서 바로 적고 [저장]</b> 할 수 있습니다 — 건을 열지 않아도 됩니다.
+        엑셀의 회수예정일 문구("10월말", "4/15대여(대여기간:3개월)")는 <b>비고</b> 로 들어옵니다.
+        날짜를 비워 두면 알림이 뜨지 않으니(<b>예정일 미정</b>) 날짜를 골라 주세요.<br>
+        <b>[회수 완료]</b> 는 <b>인수품 회수 확인 권한</b>이 있는 관리자만 누를 수 있습니다
+        (<a href="/admins">[결재 권한]</a> 에서 정합니다 — 등록된 관리자가 한 명도 없으면 모두 누를 수 있습니다).<br>
+        <b>인수증</b> 은 건을 열어 📎 로 첨부합니다 (PDF · 사진 · 스캔 여러 개).
+        <b>대여기간 연장</b> 도 건을 열어 [＋ 연장] 으로 연장 대여일 · 연장 회수예정일을 남깁니다 — 회수예정일과 알림이 그 날짜로 바뀝니다.
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

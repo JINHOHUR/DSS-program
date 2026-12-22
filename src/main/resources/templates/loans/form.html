@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('인수품 대여')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${loan.id == null} ? '인수품 등록' : '인수품 대여 · 회수')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/dm/loans" class="muted small">← 목록</a>
+
+      <form class="panel" method="post" th:action="${loan.id == null} ? '/dm/loans' : '/dm/loans/' + ${loan.id}" th:object="${loan}">
+        <h2 th:text="${loan.id == null} ? '새 인수품 (대여 건)' : '인수품 정보'">인수품
+          <span class="lv" th:if="${loan.id != null}" th:classappend="${loan.tag(lead)}" th:text="${loan.state(lead)}"></span>
+          <span class="muted small" th:if="${loan.id != null and !loan.isReturned() and loan.dueDate != null}"
+                th:text="${loan.ddayText()}"></span>
+        </h2>
+        <div class="fields">
+          <div class="row"><label>인수번호</label>
+            <span class="inline"><input class="inp w80" th:field="*{receiptNo}">
+              <input class="inp" th:field="*{loanNo}" style="width:120px"></span>
+            <span class="hint">엑셀의 두 칸 (예: DSS · 대여기)</span></div>
+          <div class="row"><label>대여일</label><input class="inp" type="date" th:field="*{loanDate}"><span></span></div>
+          <div class="row"><label>고객처</label><input class="inp" th:field="*{customer}" required><span class="hint">ICD · JUSUNG · IRUJA …</span></div>
+          <div class="row"><label>제품</label><input class="inp" th:field="*{product}"><span class="hint">RFG · 케이블 · 계측기 · VFC …</span></div>
+          <div class="row"><label>型式 (모델)</label><input class="inp wide" th:field="*{model}"><span></span></div>
+          <div class="row"><label>L/N</label><input class="inp" th:field="*{lotNo}"><span></span></div>
+          <div class="row"><label>S/N</label><input class="inp" th:field="*{serialNo}"><span></span></div>
+
+          <div class="row-h">회수</div>
+          <div class="row"><label>회수예정일</label><input class="inp" type="date" th:field="*{dueDate}">
+            <span class="hint" th:text="'날짜를 고르면 ' + ${lead} + '일 전부터 메뉴와 목록에 알림이 뜹니다 (비우면 알림 없음). 목록에서도 바로 고칠 수 있습니다'"></span></div>
+          <div class="row"><label>담당자</label><input class="inp" th:field="*{owner}"><span class="hint">이상원 책임 · 조성환 PL …</span></div>
+          <div class="row"><label>회수 완료</label>
+            <label class="chk-lbl"><input type="checkbox" name="returned" value="Y" th:checked="${loan.isReturned()}"
+                   th:disabled="${!canReturn}"> <b>회수했습니다</b></label>
+            <span class="hint" th:if="${canReturn}">체크하면 알림에서 빠집니다</span>
+            <span class="hint" th:unless="${canReturn}">회수 완료는 <b>권한이 있는 관리자만</b> 바꿀 수 있습니다 —
+              <a href="/admins">[결재 권한]</a></span></div>
+          <div class="row"><label>회수일</label><input class="inp" type="date" th:field="*{returnDate}">
+            <span class="hint">비우면 체크한 날로 저장됩니다</span></div>
+          <div class="row"><label>비고</label><input class="inp wide" th:field="*{note}">
+            <span class="hint">엑셀의 회수예정일 문구("10월말", "4/15대여(대여기간:3개월)")도 여기에 적습니다 —
+              날짜 칸을 비워 두고 저장하면 이 문구에서 날짜를 뽑아 채웁니다</span></div>
+        </div>
+        <div class="nav-row">
+          <button class="btn primary" type="submit">저장</button>
+          <a class="btn" href="/dm/loans">목록</a>
+          <span class="spacer"></span>
+          <span class="muted small" th:if="${loan.id != null and loan.updatedBy != null}"
+                th:text="'수정 ' + ${loan.updatedBy} + ' ' + ${#temporals.format(loan.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+        </div>
+      </form>
+
+      <!-- 대여기간 연장 — 연장할 때마다 연장 대여일 · 연장 회수예정일을 남긴다 -->
+      <section class="panel" th:if="${loan.id != null}">
+        <h2>대여기간 연장
+          <span class="muted small" th:text="${#lists.size(exts)} + '회'"></span>
+          <span class="muted small" th:if="${loan.origDue != null}" th:text="'최초 회수예정일 ' + ${loan.origDue}"></span>
+        </h2>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th class="c">회차</th><th class="c">연장 대여일</th><th class="c">연장 회수예정일</th>
+              <th class="c">기간</th><th>메모</th><th class="c">등록</th><th class="c"></th></tr></thead>
+            <tbody>
+              <!-- 연장 추가 -->
+              <tr class="addrow">
+                <td class="c muted" th:text="${#lists.size(exts) + 1} + '차'"></td>
+                <td class="c"><input class="inp" type="date" name="extDate" form="extNew"
+                                     th:value="${loan.dueDate} ?: ${today}"></td>
+                <td class="c"><input class="inp" type="date" name="extDue" form="extNew" required></td>
+                <td class="c muted small">자동</td>
+                <td><input class="inp wide" name="memo" form="extNew" placeholder="연장 사유 · 고객 요청 등"></td>
+                <td class="c muted small">나</td>
+                <td class="c"><button class="btn small primary" type="submit" form="extNew">＋ 연장</button></td>
+              </tr>
+              <tr th:each="e, st : ${exts}">
+                <td class="c num" th:text="${st.count} + '차'"></td>
+                <td class="c mono" th:text="${e.extDate}"></td>
+                <td class="c mono"><b th:text="${e.extDue}"></b></td>
+                <td class="c muted small" th:text="${e.spanText()}"></td>
+                <td th:text="${e.memo}"></td>
+                <td class="c muted small" th:text="${e.createdBy} + ' ' + ${e.whenText()}"></td>
+                <td class="c">
+                  <button class="btn small danger" type="submit" th:form="'extDel' + ${e.id}">지우기</button>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(exts)}"><td colspan="7" class="muted center">
+                연장한 적이 없습니다. 위 줄에 <b>연장 대여일</b> 과 <b>연장 회수예정일</b> 을 넣고 [＋ 연장] 을 누르세요.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">
+          연장을 넣으면 <b>회수예정일이 연장 회수예정일로 바뀌고</b> 알림도 그 날짜 기준으로 뜹니다.
+          최초 회수예정일은 그대로 남아 있어, 연장을 지우면 되돌아갑니다.
+        </p>
+      </section>
+      <!-- 연장 추가 · 삭제 폼 (표 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <th:block th:if="${loan.id != null}">
+        <form id="extNew" method="post" th:action="'/dm/loans/' + ${loan.id} + '/ext'"></form>
+        <form th:each="e : ${exts}" th:id="'extDel' + ${e.id}" method="post" action="/dm/loans/ext/0/delete"
+              th:action="'/dm/loans/ext/' + ${e.id} + '/delete'"
+              data-confirm="이 연장 줄을 지울까요? 회수예정일은 바로 앞 연장(없으면 최초 회수예정일)으로 되돌아갑니다.">
+          <input type="hidden" name="loanId" th:value="${loan.id}"></form>
+      </th:block>
+
+      <!-- 인수증(차용증) 첨부 — 건마다 폴더에 모아 둔다 -->
+      <section class="panel stage-files" th:if="${loan.id != null}">
+        <h4>📎 인수증 · 차용증
+          <span class="muted small" th:text="${#lists.size(files)} + '개'"></span>
+          <span class="spacer"></span>
+          <span class="muted small" th:text="${fileDir}"></span>
+        </h4>
+        <div class="attach">
+          <ul class="attach-list" th:unless="${#lists.isEmpty(files)}">
+            <li th:each="f : ${files}">
+              <a th:href="@{'/dm/loans/' + ${loan.id} + '/file'(name=${f.name()})}" target="_blank" th:text="${f.name()}"></a>
+              <span class="muted small" th:text="${f.sizeText()} + ' · ' + ${f.mtime()}"></span>
+              <span class="lv ok" th:if="${f.name() == loan.receiptFile}" title="목록에 보이는 대표 인수증">대표</span>
+              <button type="submit" class="x" form="fileDel" title="휴지통으로"
+                      th:formaction="@{'/dm/loans/' + ${loan.id} + '/files/delete'(name=${f.name()})}">×</button>
+            </li>
+          </ul>
+          <p class="muted small" th:if="${#lists.isEmpty(files)}">첨부한 인수증이 없습니다.</p>
+          <form method="post" th:action="'/dm/loans/' + ${loan.id} + '/files'" enctype="multipart/form-data" class="inline">
+            <input type="file" name="files" multiple class="inp">
+            <button class="btn small primary" type="submit">📎 인수증 첨부</button>
+          </form>
+        </div>
+        <span class="hint">PDF · 사진 · 스캔 파일 여러 개를 올릴 수 있습니다. 처음 올린 파일이 목록의 📎 대표 인수증이 됩니다.</span>
+      </section>
+      <!-- 첨부 삭제용 (위 폼 안에 폼을 넣을 수 없어 따로 둔다) -->
+      <form id="fileDel" method="post" th:if="${loan.id != null}"
+            data-confirm="이 인수증 파일을 휴지통(_휴지통)으로 옮길까요?"></form>
+
+      <form th:if="${loan.id != null}" method="post" th:action="'/dm/loans/' + ${loan.id} + '/delete'"
+            data-confirm="이 인수품 건을 지울까요? 목록에서 사라집니다.">
+        <button class="btn danger" type="submit">삭제</button>
+      </form>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('케이블 견적서')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('케이블 견적서')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <form class="toolbar" method="get" action="/dm/quotes">
+        <a class="btn primary" href="/dm/quotes/new?form=NORMAL">＋ 일반 견적</a>
+        <a class="btn primary" href="/dm/quotes/new?form=SET">＋ 세트 견적</a>
+        <a class="btn" href="/dm/orders/prices">케이블 단가표</a>
+        <span class="vsep"></span>
+        <label>상태
+          <select name="status" class="inp" onchange="this.form.submit()">
+            <option value="전체" th:selected="${status=='전체'}">전체</option>
+            <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s==status}"></option>
+          </select></label>
+        <label>공급처
+          <select name="customer" class="inp" onchange="this.form.submit()">
+            <option value="">전체</option>
+            <option th:each="c : ${customers}" th:value="${c}" th:text="${c}" th:selected="${c==customer}"></option>
+          </select></label>
+        <label>검색 <input type="text" name="q" th:value="${q}" placeholder="발행번호·품명·규격…" class="inp w180"></label>
+        <button class="btn" type="submit">조회</button>
+        <span class="spacer"></span>
+        <strong th:text="${#lists.size(rows)} + '건    공급가 합계 ' + ${#numbers.formatInteger(sum, 1, 'COMMA')} + '원'"></strong>
+      </form>
+
+      <div class="viewbar">
+        <span class="muted small" th:text="'저장 위치: ' + ${quoteFolder} + ' \ (발행번호 공급처 품명) 폴더'"></span>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl">
+          <thead><tr>
+            <th>발행번호</th><th class="c">양식</th><th class="c">발행일자</th><th>공급처</th><th>품명</th>
+            <th class="c">품목</th><th class="r">공급가 (VAT별도)</th><th class="c">상태</th><th class="c">결재</th>
+            <th class="c">견적서</th><th>비고</th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="x : ${rows}" th:classappend="${x.tag()}" class="rowlink"
+                th:attr="data-href='/dm/quotes/' + ${x.id}">
+              <td class="mono"><b th:text="${x.quoteNo}"></b></td>
+              <td class="c small"><span class="lv" th:classappend="${x.isSetForm()} ? 'soon' : ''" th:text="${x.formName()}"></span></td>
+              <td class="c mono" th:text="${x.issueDate}"></td>
+              <td th:text="${x.customer}"></td>
+              <td th:text="${x.title}"></td>
+              <td class="c" th:text="${#lists.size(x.items)} + '줄'"></td>
+              <td class="r num"><b th:text="${x.supplyText()}"></b></td>
+              <td class="c"><span class="lv" th:classappend="${x.tag()}" th:text="${x.status}"></span></td>
+              <td class="c"><span class="lv" th:classappend="${x.isApproved()} ? 'ok' : 'soon'"
+                      th:text="${x.isApproved()} ? '완료' : '대기'" th:title="${x.approvedText()}"></span></td>
+              <td class="c" onclick="event.stopPropagation()">
+                <a th:href="'/dm/quotes/' + ${x.id} + '/preview'" title="엑셀 미리보기">👁 보기</a>
+                <a th:href="'/dm/quotes/' + ${x.id} + '/quote.xls'" title="엑셀로 내려받기 (.xls)">📄 xls</a>
+                <div class="muted small" th:if="${x.filePath != null}" th:text="${x.fileName()}"></div>
+              </td>
+              <td class="note small" th:text="${x.note}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}"><td colspan="11" class="muted center">
+              견적서가 없습니다. [＋ 견적서 작성] 으로 만드세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="muted small">
+        발행번호는 <b>DSS 연도-번호</b> (예: DSS 2026-104) 로 자동으로 이어 붙입니다 — 폴더에 있는 번호까지 보고 다음 번호를 제안합니다.
+        같은 건을 고쳐 다시 낼 때는 견적서 화면의 <b>[개정본 만들기]</b> 로 <b>R1 · R2</b> 를 만듭니다.<br>
+        저장하면 회사 양식(.xls)을 만들어 위 폴더에 함께 저장합니다 (같은 이름이 있으면 -1 · -2 로 남깁니다).
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

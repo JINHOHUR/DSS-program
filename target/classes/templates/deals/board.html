@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 안건 관리 [납품 · 출하증] 보기 — 모든 내자 출하증의 작성 · 확인 진행 (DealController.list 가 board 를 채운다) -->
+<div th:fragment="board">
+      <div class="cards ship-cards">
+        <a class="card c-amber" th:href="@{/dm/deals(view='deliver',state='확인 대기')}">
+          <div class="card-t">확인 대기</div><div class="card-n" th:text="${board.waiting()}">0</div>
+          <div class="card-s">대표이사 확인 전 출하증</div></a>
+        <a class="card c-red" th:href="@{/dm/deals(view='deliver',state='확인 대기')}">
+          <div class="card-t">확인 불가</div><div class="card-n" th:text="${board.blocked()}">0</div>
+          <div class="card-s">P.O 발행 · 고객 발주서 등록이 먼저</div></a>
+        <a class="card c-green" th:href="@{/dm/deals(view='deliver',state='확정')}">
+          <div class="card-t">확정</div><div class="card-n" th:text="${board.fixed()}">0</div>
+          <div class="card-s">다섯 칸 확인 완료</div></a>
+      </div>
+
+      <div class="viewbar">
+        <span class="muted">확인 진행</span>
+        <a th:each="s : ${boardStates}" class="vtab" th:classappend="${s==state}?'on'"
+           th:href="@{/dm/deals(view='deliver',state=${s},role=${role},q=${q},customer=${customer})}" th:text="${s}"></a>
+        <span class="vsep"></span>
+        <span class="muted">다음 확인</span>
+        <a class="vtab" th:classappend="${role==''}?'on'" th:href="@{/dm/deals(view='deliver',state=${state},q=${q},customer=${customer})}">전체</a>
+        <a th:each="r : ${roles}" class="vtab" th:classappend="${r==role}?'on'"
+           th:href="@{/dm/deals(view='deliver',state=${state},role=${r},q=${q},customer=${customer})}" th:text="${r}"></a>
+        <span class="spacer"></span>
+        <strong th:text="${board.rows().size()} + '장'"></strong>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl ship-board">
+          <thead><tr>
+            <th>관리번호</th><th>고객사</th><th class="c">출하증</th><th class="c">출하일자</th><th>품목</th>
+            <th class="c">납품자</th><th class="c">상태</th><th>확인란 <span class="muted">(체크하면 바로 저장)</span></th><th></th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="b : ${board.rows()}" th:with="x=${b.sheet()}, d=${b.deal()}" th:classappend="${b.tag()}">
+              <td class="mono"><a th:href="'/dm/deals/' + ${d.id}" th:text="${d.docNo}"></a></td>
+              <td th:text="${d.customerName()}"></td>
+              <td class="c" th:text="${x.s().no()} + '번'"></td>
+              <td class="c mono" th:text="${x.s().shipDate}"></td>
+              <td class="items">
+                <span th:text="${b.itemsText()}"></span>
+                <div class="muted small" th:if="${x.s().remark != null}" th:text="${x.s().remark}"></div>
+              </td>
+              <td class="c" th:text="${x.s().deliverer} ?: '―'"></td>
+              <td class="c">
+                <span class="lv" th:classappend="${x.s().tag()}" th:text="${x.s().statusText()} + ' ' + ${x.progress()}"></span>
+                <div class="small" th:if="${b.nextRole() != null and d.canApprove()}" th:text="'다음: ' + ${b.nextRole()}"></div>
+                <div class="small warn-t" th:unless="${d.canApprove() or x.s().isFixed()}">P.O·발주서 등록 필요</div>
+              </td>
+              <td>
+                <div class="apline">
+                  <form th:each="a, it : ${x.line()}" method="post"
+                        th:action="'/dm/deals/' + ${d.id} + '/deliveries/' + ${x.s().id} + '/approve'"
+                        class="apcell" th:classappend="${a.isDone()}?'done':''">
+                    <input type="hidden" name="step" th:value="${it.index}">
+                    <input type="hidden" name="on" th:value="${a.isDone()} ? 'off' : 'on'">
+                    <input type="hidden" name="back" th:value="${back}">
+                    <label class="aptop">
+                      <input type="checkbox" th:checked="${a.isDone()}" onchange="this.form.submit()"
+                             th:disabled="${!d.canApprove() and !a.isDone()}">
+                      <span th:text="${a.roleName}">담당</span>
+                    </label>
+                    <span class="apwho" th:text="${a.whoText()}"></span>
+                    <span class="apwhen" th:text="${a.whenText()}"></span>
+                  </form>
+                </div>
+              </td>
+              <td class="c nowrap">
+                <a class="btn small" th:href="'/dm/deals/' + ${d.id} + '/deliveries'">출하증 ↗</a>
+                <a class="btn small" th:href="'/dm/deals/' + ${d.id} + '/deliveries/' + ${x.s().id} + '/print.xlsx'">엑셀</a>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(board.rows())}"><td colspan="9" class="muted center">조건에 맞는 출하증이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">
+        확인 순서 — 수리소 담당 → 납품담당 → 차장 → 부장 → 대표이사. 앞 칸부터 순서대로만 체크되고, 대표이사까지 끝나면 확정되어 잠깁니다.<br>
+        행 색상 — <span class="lv soon">확인 진행 중</span> · <span class="lv late">확인 불가 (P.O 발행 완료 체크 · 고객 발주서 등록 필요)</span> · <span class="lv ok">확정</span>
+      </p>
+</div>
+</body>
+</html>

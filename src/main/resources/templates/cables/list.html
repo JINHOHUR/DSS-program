@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('케이블 발주 진행')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('국내 발주 · 케이블 발주 진행')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+
+      <!-- 단계별로 '지금 해야 할 건' 수 -->
+      <div class="cards step-cards">
+        <a th:each="s, st : ${steps}" class="card" th:classappend="${'c-step' + st.index}"
+           th:href="@{/dm/orders/cables(step=${st.index})}">
+          <div class="card-t" th:text="${st.index} + '. ' + ${s}">단계</div>
+          <div class="card-n" th:text="${counts[st.index]}">0</div>
+          <div class="card-s">해야 할 건</div>
+        </a>
+      </div>
+
+      <div class="toolbar">
+        <a class="btn primary" href="/dm/orders/cables/new">＋ 케이블 건 등록</a>
+        <a class="btn" th:href="@{/dm/orders/cables/export.xlsx(step=${step},customer=${customer},q=${q})}">엑셀 내보내기</a>
+        <span class="spacer"></span>
+        <form method="get" action="/dm/orders/cables" class="inline">
+          <select name="step" class="inp" onchange="this.form.submit()">
+            <option value="진행중" th:selected="${step=='진행중'}">진행중</option>
+            <option value="전체" th:selected="${step=='전체'}">전체</option>
+            <option value="완료" th:selected="${step=='완료'}">완료</option>
+            <option th:each="s, st : ${steps}" th:value="${st.index}"
+                    th:text="${st.index} + '. ' + ${s} + ' 대기'" th:selected="${step==#strings.toString(st.index)}"></option>
+          </select>
+          <select name="customer" class="inp" onchange="this.form.submit()">
+            <option value="">고객처 전체</option>
+            <option th:each="c : ${customers}" th:value="${c}" th:text="${c}" th:selected="${c==customer}"></option>
+          </select>
+          <input type="text" name="q" th:value="${q}" placeholder="견적번호·품명·사양·P.O·제작사…" class="inp w180">
+          <button class="btn" type="submit">조회</button>
+        </form>
+      </div>
+
+      <div class="viewbar">
+        <span class="muted small">진행중 <b th:text="${openCnt}">0</b>건 · 전체 <span th:text="${totalCnt}">0</span>건</span>
+        <span class="spacer"></span>
+        <strong th:text="${#lists.size(rows)} + '건'"></strong>
+      </div>
+
+      <div class="tbl-wrap panel">
+        <table class="tbl cable-tbl">
+          <thead><tr>
+            <th>케이블 견적번호</th><th class="c">진척</th><th>진행 단계</th><th>고객처</th><th>품명 · 사양</th>
+            <th class="c">수량</th><th class="c">필요시기</th><th class="c">D-Day</th>
+            <th class="r">견적금액</th><th class="r">수주금액</th><th>제작사 발주</th>
+            <th class="c">입고</th><th class="c">납품</th><th class="c">다음</th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="c : ${rows}" th:classappend="${c.tag()}" class="rowlink"
+                th:attr="data-href='/dm/orders/cables/' + ${c.id}">
+              <td class="mono"><b th:text="${c.quoteNo}"></b>
+                <div class="muted small" th:if="${c.status != '진행중'}" th:text="${c.status}"></div></td>
+              <td class="c mono" th:text="${c.progress()}"></td>
+              <td>
+                <span class="steps-mini">
+                  <span th:each="s, st : ${shortSteps}" class="smini"
+                        th:classappend="${c.stepDone(st.index)} ? 'done' : (${c.nextStep() != null and c.nextStep() == st.index} ? 'cur' : '')"
+                        th:text="${s}" th:title="${st.index} + '. ' + ${steps[st.index]}"></span>
+                </span>
+              </td>
+              <td th:text="${c.customer}"></td>
+              <td class="model" th:text="${c.productText()}"></td>
+              <td class="c" th:text="${c.qtyText()}"></td>
+              <td class="c mono" th:text="${c.needDate}"></td>
+              <td class="c mono" th:text="${c.ddayText()}"></td>
+              <td class="r num" th:text="${c.quoteAmountText()}"></td>
+              <td class="r num" th:text="${c.orderAmountText()}"></td>
+              <td class="small">
+                <span th:text="${c.vendorName}"></span>
+                <div class="muted small" th:if="${c.orderDate != null}" th:text="${c.orderDate}"></div>
+              </td>
+              <td class="c mono" th:text="${c.arrivalDate}"></td>
+              <td class="c mono" th:text="${c.deliveryDate}"></td>
+              <td class="c" onclick="event.stopPropagation()">
+                <button class="btn small success" type="submit" th:form="'nx' + ${c.id}"
+                        th:if="${c.nextStep() != null}" th:title="${c.nextText()} + ' 를 오늘 날짜로 표시합니다'"
+                        th:text="${'▶ ' + shortSteps[c.nextStep()]}">▶</button>
+                <span class="muted small" th:if="${c.nextStep() == null}">완료</span>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}"><td colspan="14" class="muted center">
+              조건에 맞는 케이블 건이 없습니다. [＋ 케이블 건 등록] 으로 넣으세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <th:block th:each="c : ${rows}">
+        <form th:id="'nx' + ${c.id}" method="post" th:action="'/dm/orders/cables/' + ${c.id} + '/next'"
+              th:attr="data-confirm=${c.quoteNo} + ' — ' + ${c.nextText()} + ' 를 오늘 날짜로 표시할까요?'">
+          <input type="hidden" name="back" th:value="${back}"></form>
+      </th:block>
+
+      <p class="muted small">
+        단계는 그 단계의 날짜가 채워지면 자동으로 올라갑니다 — <b>▶ 버튼</b> 은 다음 단계를 오늘 날짜로 찍습니다.
+        날짜·금액을 정확히 넣으려면 줄을 눌러 건을 엽니다.<br>
+        제작사 발주는 <b>[국내 발주] 부품 목록의 건을 연결</b>해 쓰므로 발주서(.xls) · 결재는 그쪽에서 그대로 처리됩니다.<br>
+        행 색상 — <span class="lv late">필요시기 경과</span> · <span class="lv soon">7일 이내</span> · <span class="lv ok">납품 완료</span>
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' · DSS 내자·외자 업무'">DSS 내자·외자 업무</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+
+<body>
+<!-- 좌측 메뉴 -->
+<aside th:fragment="sidebar" class="sidebar">
+  <div class="brand">DSS 내자·외자 업무</div>
+  <nav>
+    <div class="grp fx">외자 <span class="muted">FX · 수입·중개</span></div>
+    <a href="/fx"        th:classappend="${active_menu=='dash-fx'}?'on'">현황</a>
+    <a href="/fx/deals"  th:classappend="${active_menu=='deals' and biz?.name()=='FX'}?'on'">안건 관리</a>
+    <a href="/fx/flow"   th:classappend="${active_menu=='flow' and biz?.name()=='FX'}?'on'">업무 플로우</a>
+
+    <div class="grp dm">내자 <span class="muted">DM · 발주·재고</span></div>
+    <a href="/dm/orders" th:classappend="${active_menu=='orders' or active_menu=='cables' or active_menu=='approvals'}?'on'">국내 발주</a>
+    <!-- 케이블 진행(/dm/orders/cables) · 발주서 결재(/dm/orders/approvals) 는 메뉴에서 뺐다.
+         발주서 결재는 발주서 상세 화면의 [결재 승인] 항목에서 한다. 주소로는 그대로 들어갈 수 있다. -->
+    <a href="/dm/quotes" th:classappend="${active_menu=='quotes'}?'on'">케이블 견적서</a>
+    <a href="/dm/stock"  th:classappend="${active_menu=='stock'}?'on'">CS 재고</a>
+    <a href="/dm/loans"  th:classappend="${active_menu=='loans'}?'on'">인수품 대여</a>
+
+    <div class="sep"></div>
+    <a href="/archive"   th:classappend="${active_menu=='archive'}?'on'">자료방</a>
+    <a href="/admins"    th:classappend="${active_menu=='admins'}?'on'">사용자 · 결재 권한</a>
+    <!-- 설정 · 기준정보 : 메뉴에서만 숨김. 주소 /settings 로는 그대로 들어갈 수 있다 -->
+  </nav>
+  <div class="side-foot">
+    <div th:text="${me.display()}">사용자</div>
+    <div class="muted" th:text="${me.role()}">역할</div>
+    <a class="muted" href="/logout" th:if="${me.isPresent()}">나가기</a>
+  </div>
+</aside>
+
+<!-- 상단 바 -->
+<header th:fragment="topbar(title)" class="topbar">
+  <h1>
+    <span th:if="${biz != null}" class="bizchip" th:classappend="${biz.name().toLowerCase()}" th:text="${biz.label()}">외자</span>
+    <span th:text="${title}">제목</span>
+  </h1>
+  <div class="topbar-right">
+    <!-- 알림 종 — 누르면 펼쳐진다 ([사용자 · 결재 권한] 의 「알림 설정」 을 따른다) -->
+    <div class="bell" id="bellBox">
+      <button type="button" class="bell-btn" id="bellBtn"
+              th:attr="title=${noticeCount} > 0 ? '알림 ' + ${noticeCount} + '건' : '새 알림이 없습니다'">
+        <span class="bell-i">🔔</span>
+        <span class="bell-dot" th:if="${noticeCount != null and noticeCount > 0}"
+              th:text="${noticeCount} > 99 ? '99+' : ${noticeCount}">0</span>
+      </button>
+      <div class="bell-box" id="bellList">
+        <div class="bell-head">알림
+          <span class="muted small" th:text="${noticeCount} + '건'">0건</span>
+          <a class="muted small" href="/notices" title="알림 전부 보기">모두 보기</a>
+          <a class="muted small" href="/admins" title="알림 설정">설정</a>
+        </div>
+
+        <!-- 종류마다: 머리줄 + 그 건들 -->
+        <div class="bell-grp" th:each="g : ${noticeGroups}">
+          <div class="bell-grp-h">
+            <b th:text="${g.label()}">종류</b>
+            <span class="lv" th:classappend="${g.approve()} ? 'warn' : 'on'" th:text="${g.typeText()}">성격</span>
+            <span class="muted small" th:text="${g.count()} + '건'">0건</span>
+          </div>
+          <div class="bell-row" th:each="n : ${g.items()}">
+            <a class="bell-item" th:href="${n.url()}">
+              <span class="lv" th:classappend="${n.tag()}" th:text="${n.tag()} == 'late' ? '지연' : '임박'">임박</span>
+              <b th:text="${n.title()}">건</b>
+              <span class="muted small" th:text="${n.detail()}">설명</span>
+            </a>
+            <button class="bell-ok" type="submit" th:unless="${g.approve()}"
+                    th:attr="form='nr-' + ${g.kind()} + '-' + ${n.refId()}" title="확인 (이 알림을 지웁니다)">확인</button>
+            <span class="bell-must" th:if="${g.approve()}" title="실제로 처리해야 사라집니다">승인 필요</span>
+          </div>
+          <a class="bell-more" th:if="${g.more()}" th:href="${g.moreUrl()}"
+             th:text="'+ ' + (${g.count()} - ${#lists.size(g.items())}) + '건 더 보기'">더 보기</a>
+        </div>
+
+        <div class="bell-none" th:if="${#lists.isEmpty(noticeGroups)}">새 알림이 없습니다</div>
+        <div class="bell-foot" th:if="${noticeHasInfo}">
+          <button class="btn small" type="submit" form="noticeReadAll">보이는 알림 모두 확인</button>
+          <span class="muted small">승인용은 실제로 처리해야 사라집니다</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- [확인] 단추가 쓰는 폼 (종 안에 폼을 넣지 않는다) -->
+    <th:block th:each="g : ${noticeGroups}">
+      <form th:each="n : ${g.items()}" th:unless="${g.approve()}" method="post" action="/notices/read"
+            th:id="'nr-' + ${g.kind()} + '-' + ${n.refId()}">
+        <input type="hidden" name="kind" th:value="${g.kind()}">
+        <input type="hidden" name="ref" th:value="${n.refId()}">
+        <input type="hidden" name="back" th:value="${path}">
+      </form>
+    </th:block>
+    <form id="noticeReadAll" method="post" action="/notices/read-all">
+      <input type="hidden" name="back" th:value="${path}">
+    </form>
+    <span th:text="${companyName}">회사</span>
+    <span class="dot"></span>
+    <span th:text="${today}">날짜</span>
+  </div>
+</header>
+
+<!-- 저장 결과 메시지 -->
+<div th:fragment="flash">
+  <div class="flash ok"  th:if="${msg}" th:text="${msg}"></div>
+  <div class="flash err" th:if="${err}" th:text="${err}"></div>
+</div>
+</body>
+</html>

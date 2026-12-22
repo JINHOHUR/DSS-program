@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('ICD 피팅 제품')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar(${unit.id == null} ? 'ICD 피팅 — 제품 등록' : 'ICD 피팅 — 제품')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a th:href="@{/dm/stock(cat='ICD 피팅')}" class="muted small">← ICD 피팅</a>
+
+      <form class="panel" method="post" th:action="${unit.id == null} ? '/dm/stock/icd' : '/dm/stock/icd/' + ${unit.id}" th:object="${unit}">
+        <h2 th:text="${unit.id == null} ? '새 제품 (ICD M/B PCW 접속 part)' : '제품 정보'">제품</h2>
+        <p class="muted small" th:unless="${canEdit}"><span class="lv late">보기 전용 (뷰어)</span> 고칠 권한이 없습니다 — <a href="/admins">[결재 권한]</a> 에서 <b>CS 재고 수정</b> 권한을 받으세요.</p>
+        <fieldset class="fs-plain" th:attr="disabled=${canEdit} ? null : 'disabled'">
+        <div class="fields">
+          <div class="row"><label>NO.</label>
+            <input class="inp w80" th:field="*{seq}" th:if="${unit.id != null}">
+            <span class="muted small" th:if="${unit.id == null}">저장하면 마지막 번호 다음으로 붙습니다</span>
+            <span></span></div>
+          <div class="row"><label>Site 명</label><input class="inp" th:field="*{site}" placeholder="LGD Paju"><span></span></div>
+          <div class="row"><label>Model</label><input class="inp wide" th:field="*{model}" placeholder="CMK300M-IC2"><span></span></div>
+          <div class="row"><label>L/N</label><input class="inp" th:field="*{lotNo}" placeholder="WT8722"><span></span></div>
+          <div class="row"><label>S/N</label><input class="inp" th:field="*{serialNo}" placeholder="2203068"><span></span></div>
+          <div class="row"><label>반출일</label><input class="inp" type="date" th:field="*{outDate}"><span></span></div>
+          <div class="row"><label>견적서 발행일</label><input class="inp" type="date" th:field="*{quoteDate}"><span></span></div>
+          <div class="row"><label>납품일</label><input class="inp" type="date" th:field="*{deliveryDate}"><span></span></div>
+          <div class="row"><label>상태</label>
+            <div class="seg">
+              <label class="seg-i" th:each="s : ${statuses}">
+                <input type="radio" th:field="*{status}" th:value="${s}"> <span th:text="${s}"></span>
+              </label>
+            </div>
+            <span class="hint"><b>견적대기</b> = 아직 견적이 나가지 않음 · <b>발주</b> = 고객사 발주가 나옴<br>
+              견적대기가 5건이 되면 견적을 보냅니다</span></div>
+          <div class="row"><label>비고</label><input class="inp wide" th:field="*{note}"><span></span></div>
+        </div>
+        </fieldset>
+        <div class="nav-row">
+          <button class="btn primary" type="submit" th:if="${canEdit}">저장</button>
+          <a class="btn" th:href="@{/dm/stock(cat='ICD 피팅')}">목록</a>
+        </div>
+      </form>
+
+      <form th:if="${unit.id != null and canEdit}" method="post" th:action="'/dm/stock/icd/' + ${unit.id} + '/delete'"
+            data-confirm="이 제품을 지울까요?">
+        <button class="btn danger" type="submit">삭제</button>
+      </form>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

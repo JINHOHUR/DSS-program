@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('부속케이블 단가표')}"></head>
+<body>
+<div class="app">
+  <aside th:replace="~{layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{layout :: topbar('국내 발주 · 부속케이블 단가표')}"></header>
+    <main class="content">
+      <div th:replace="~{layout :: flash}"></div>
+      <a href="/dm/orders" class="muted small">← 국내 발주</a>
+
+      <div class="toolbar">
+        <form method="post" action="/dm/orders/prices/import" class="inline"
+              th:attr="data-confirm='단가표 엑셀을 다시 읽을까요? 출처가 HTC 인 줄만 지우고 새로 넣습니다 (제작처 단가는 남습니다) — ' + ${cablePriceFile}">
+          <button class="btn primary" type="submit">단가표 엑셀에서 가져오기</button>
+        </form>
+        <span class="muted small" th:text="${cablePriceFile}"></span>
+        <span class="spacer"></span>
+        <strong th:text="${#lists.size(rows)} + '개 품명'"></strong>
+      </div>
+
+      <div class="flash err" th:if="${#lists.isEmpty(rows)}">
+        아직 단가표를 가져오지 않았습니다 — <b>[단가표 엑셀에서 가져오기]</b> 를 누르세요.
+        파일 위치는 <a href="/settings">[설정]</a> 의 <b>부속케이블 단가표 엑셀</b> 에서 바꿉니다.
+      </div>
+
+      <div class="tbl-wrap panel" th:unless="${#lists.isEmpty(rows)}">
+        <table class="tbl small">
+          <thead><tr>
+            <th class="c">No</th><th class="c">출처</th><th>품명</th><th>도면번호</th><th class="c">구분 · 제작처</th>
+            <th>길이별 단가 <span class="muted">(VAT 별도)</span></th><th>비고</th>
+          </tr></thead>
+          <tbody>
+            <tr th:each="p, s : ${rows}">
+              <td class="c num" th:text="${s.count}"></td>
+              <td class="c small"><span class="lv" th:classappend="${p.isFromExcel()} ? '' : 'soon'"
+                                        th:text="${p.sourceText()}"></span></td>
+              <td><b th:text="${p.name}"></b></td>
+              <td class="mono small" th:text="${p.drawingNo}"></td>
+              <td class="c small" th:text="${p.maker}"></td>
+              <td class="small">
+                <span th:each="l : ${p.lens}" class="pricechip">
+                  <b th:text="${l.lenText()}"></b> <span th:text="${#numbers.formatInteger(l.unitPrice, 1, 'COMMA')}"></span>
+                </span>
+              </td>
+              <td class="muted small" th:text="${p.freq} ?: ${p.note}"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="muted small">
+        발주 · 견적 화면의 품목 줄에서 <b>케이블 품명</b> 을 고르면 <b>길이별 단가</b>가 바로 아래에 뜨고, 누르면 그 줄에 길이·단가가 들어갑니다
+        (길이(m) 를 직접 적어도 됩니다).
+        표에 없는 길이는 단가를 비워 두고 가까운 길이의 단가를 알려 줍니다 (단가는 직접 넣으세요).<br>
+        단가표가 새 파일로 바뀌면 <a href="/settings">[설정]</a> 에서 경로를 바꾸고 다시 가져오면 됩니다.<br>
+        <b>출처</b> 가 <b>HTC</b> 인 줄만 엑셀에서 가져올 때 바뀝니다 — <b>용진일렉콤</b> 단가(2026-02-01 적용)는 그대로 남습니다.
+      </p>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>
